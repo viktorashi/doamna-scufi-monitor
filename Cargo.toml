@@ -1,18 +1,18 @@
 [package]
-edition      = "2024"
-name         = "doamna-scufileasa-proiect-esp32"
+edition = "2024"
+name = "doamna-scufileasa-proiect-esp32"
 rust-version = "1.100"
-version      = "0.1.0"
+version = "0.1.0"
 
 [[bin]]
 bench = false
-name  = "doamna-scufileasa-proiect-esp32"
-path  = "./src/bin/main.rs"
-test  = false
+name = "doamna-scufileasa-proiect-esp32"
+path = "./src/bin/main.rs"
+test = false
 
 [lib]
 bench = false
-test  = false
+test = false
 
 [dependencies]
 esp-hal = { version = "~1.3.0", features = ["esp32", "log-04", "unstable"] }
@@ -26,7 +26,7 @@ esp-rtos = { version = "0.5.0", features = [
 ] }
 
 esp-bootloader-esp-idf = { version = "0.7.0", features = ["esp32", "log-04"] }
-log                    = "0.4.27"
+log = "0.4.27"
 
 embassy-net = { version = "0.9.1", features = [
   "dhcpv4",
@@ -64,7 +64,7 @@ smoltcp = { version = "0.14.0", default-features = false, features = [
 ] }
 
 critical-section = "1.2.0"
-static_cell      = "2.1.1"
+static_cell = "2.1.1"
 
 
 # For fine tuning these settings, please refer to https://doc.rust-lang.org/cargo/reference/profiles.html
@@ -74,7 +74,7 @@ static_cell      = "2.1.1"
 opt-level = "s"
 
 [profile.release]
-codegen-units = 1     # LLVM can perform better optimizations using a single thread
-debug         = 2     # prefer slower builds but better debugging experience
-lto           = 'fat'
-opt-level     = 's'
+codegen-units = 1 # LLVM can perform better optimizations using a single thread
+debug = 2         # prefer slower builds but better debugging experience
+lto = 'fat'
+opt-level = 's'

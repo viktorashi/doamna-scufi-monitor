@@ -23,6 +23,7 @@ fn panic(panic_info: &core::panic::PanicInfo) -> ! {
     loop {}
 }
 
+//WARNING: de ce am allocator, daca avem dependenta pe static_cell sa putem sa facem build-time allocation?
 extern crate alloc;
 
 // This creates a default app-descriptor required by the esp-idf bootloader.
@@ -61,6 +62,7 @@ async fn main(spawner: Spawner) -> ! {
     let _gpio16 = peripherals.GPIO16;
     let _gpio20 = peripherals.GPIO20;
 
+    //WARNING:  same with this, is the heap really necesary?
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
