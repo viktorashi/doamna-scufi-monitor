@@ -13,18 +13,10 @@
 
 use embassy_executor::Spawner;
 use embassy_time::{Duration, Timer};
+use esp_backtrace as _;
 use esp_hal::clock::CpuClock;
 use esp_hal::timer::timg::TimerGroup;
-#[cfg(debug_assertions)]
-use log::error;
 use log::info;
-
-#[panic_handler]
-fn panic(_panic_info: &core::panic::PanicInfo) -> ! {
-    #[cfg(debug_assertions)]
-    error!("{}", _panic_info);
-    loop {}
-}
 
 //WARNING: de ce am allocator, daca avem dependenta pe static_cell sa putem sa facem build-time allocation?
 extern crate alloc;
@@ -45,11 +37,9 @@ async fn main(spawner: Spawner) -> ! {
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
 
-    // Log call sites are compiled out of release firmware. Keep UART logging
-    // setup in debug builds only; cfg! is compile-time folded by the optimizer.
-    if cfg!(debug_assertions) {
-        esp_log::init_uart!(peripherals);
-    }
+    // Keep the logger active in release too so esp-backtrace can emit panic
+    // reports. `release_max_level_error` removes lower-level log calls there.
+    esp_log::init_uart!(peripherals);
 
     // The following pins are used to bootstrap the chip. They are available
     // for use, but check the datasheet of the module for more information on them.
