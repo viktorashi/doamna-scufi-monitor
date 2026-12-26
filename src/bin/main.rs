@@ -15,11 +15,14 @@ use embassy_executor::Spawner;
 use embassy_time::{Duration, Timer};
 use esp_hal::clock::CpuClock;
 use esp_hal::timer::timg::TimerGroup;
-use log::{error, info};
+#[cfg(debug_assertions)]
+use log::error;
+use log::info;
 
 #[panic_handler]
-fn panic(panic_info: &core::panic::PanicInfo) -> ! {
-    error!("{}", panic_info);
+fn panic(_panic_info: &core::panic::PanicInfo) -> ! {
+    #[cfg(debug_assertions)]
+    error!("{}", _panic_info);
     loop {}
 }
 
@@ -42,8 +45,11 @@ async fn main(spawner: Spawner) -> ! {
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
 
-    // Logs on UART0's default TX pin.
-    esp_log::init_uart!(peripherals);
+    // Log call sites are compiled out of release firmware. Keep UART logging
+    // setup in debug builds only; cfg! is compile-time folded by the optimizer.
+    if cfg!(debug_assertions) {
+        esp_log::init_uart!(peripherals);
+    }
 
     // The following pins are used to bootstrap the chip. They are available
     // for use, but check the datasheet of the module for more information on them.
