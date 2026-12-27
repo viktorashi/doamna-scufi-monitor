@@ -13,12 +13,13 @@
 
 use embassy_executor::Spawner;
 use embassy_time::{Duration, Timer};
-use esp_backtrace as _;
-use esp_hal::clock::CpuClock;
-use esp_hal::timer::timg::TimerGroup;
+use esp_hal::{
+    clock::CpuClock,
+    gpio::{Input, InputConfig},
+    timer::timg::TimerGroup,
+};
 use log::info;
 
-//WARNING: de ce am allocator, daca avem dependenta pe static_cell sa putem sa facem build-time allocation?
 extern crate alloc;
 
 // This creates a default app-descriptor required by the esp-idf bootloader.
@@ -31,9 +32,6 @@ esp_bootloader_esp_idf::esp_app_desc!();
 )]
 #[esp_rtos::main]
 async fn main(spawner: Spawner) -> ! {
-    // generator version: 2.1.0
-    // generator parameters: -o esp32 -o esp32-wroom-32 -o unstable-hal -o alloc -o embassy -o wifi -o log -o neovim-rustaceanvim
-
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
 
@@ -58,7 +56,10 @@ async fn main(spawner: Spawner) -> ! {
     let _gpio16 = peripherals.GPIO16;
     let _gpio20 = peripherals.GPIO20;
 
-    //WARNING:  same with this, is the heap really necesary?
+    let pin_preș = peripherals.GPIO3;
+    let pres_config = InputConfig::default().with_pull(Pull::Up);
+    let buton_preș = Input::new(pin_preș, pres_config);
+
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
