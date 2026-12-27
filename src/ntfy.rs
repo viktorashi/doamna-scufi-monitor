@@ -9,16 +9,19 @@ use static_cell::StaticCell;
 
 use crate::{
     DebugNotifier, MESAJ_IN_PAT, MESAJ_IN_PICIOARE, Notifier, http, network, ntfy_probe,
+    ntfy_sdk::{self, Notification, Priority},
     outbox::Outbox,
 };
 
-static NOTIFICATIONS: Outbox<Notification, 8> = Outbox::new();
-static WIFI_HEAP_INITIALIZED: StaticCell<()> = StaticCell::new();
+const QUEUE_CAPACITY: usize = 8;
+const WIFI_HEAP_SIZE: usize = 36 * 1024;
+const INITIAL_RETRY_SECONDS: u64 = 5;
+const MAX_RETRY_SECONDS: u64 = 60;
+const PROBE_ATTEMPTS: u8 = 3;
+const PROBE_RETRY_INTERVAL: Duration = Duration::from_secs(3);
 
-struct Notification {
-    message: &'static str,
-    priority: &'static str,
-}
+static NOTIFICATIONS: Outbox<Notification<'static>, QUEUE_CAPACITY> = Outbox::new();
+static WIFI_HEAP_INITIALIZED: StaticCell<()> = StaticCell::new();
 
 /// Read and validate the ntfy configuration only where this macro is used.
 #[macro_export]
@@ -66,11 +69,14 @@ impl NtfyConfig {
                 }
                 i += 1;
             }
-            if i == scheme.len() || i + 1 >= bytes.len() || bytes.len() > 251 {
+            if i == scheme.len()
+                || i + 1 >= bytes.len()
+                || bytes.len() > ntfy_sdk::MAX_TOPIC_URL_LEN
+            {
                 return false;
             }
             i += 1;
-            if bytes.len() - i > 64 {
+            if bytes.len() - i > ntfy_sdk::MAX_TOPIC_LEN {
                 return false;
             }
             while i < bytes.len() {
@@ -108,7 +114,7 @@ impl NtfyNotifier {
     pub async fn start(wifi: WIFI<'static>, spawner: Spawner, config: NtfyConfig) -> Self {
         WIFI_HEAP_INITIALIZED.init(());
         // The radio needs additional heap; register this region only once.
-        esp_alloc::heap_allocator!(size: 36 * 1024);
+        esp_alloc::heap_allocator!(size: WIFI_HEAP_SIZE);
         let stack = network::start(wifi, spawner, config.ssid, config.password).await;
         probe_topic(stack, config.topic_url).await;
         spawner
@@ -116,9 +122,9 @@ impl NtfyNotifier {
         Self { flush_id: 0 }
     }
 
-    async fn enqueue(&mut self, message: &'static str, priority: &'static str) {
+    async fn enqueue(&mut self, message: &'static str, priority: Priority) {
         NOTIFICATIONS
-            .push(Notification { message, priority }, &mut self.flush_id)
+            .push(Notification::new(message, priority), &mut self.flush_id)
             .await;
     }
 }
@@ -126,12 +132,12 @@ impl NtfyNotifier {
 impl Notifier for NtfyNotifier {
     async fn in_pat(&mut self) {
         DebugNotifier.in_pat().await;
-        self.enqueue(MESAJ_IN_PAT, "1").await;
+        self.enqueue(MESAJ_IN_PAT, Priority::Min).await;
     }
 
     async fn in_picioare(&mut self) {
         DebugNotifier.in_picioare().await;
-        self.enqueue(MESAJ_IN_PICIOARE, "5").await;
+        self.enqueue(MESAJ_IN_PICIOARE, Priority::Max).await;
     }
 }
 
@@ -140,13 +146,13 @@ async fn send_notifications(stack: Stack<'static>, topic_url: &'static str) -> !
     let client = http::Client::new(stack);
     loop {
         let notification = NOTIFICATIONS.next().await;
-        let mut retry_seconds = 5;
+        let mut retry_seconds = INITIAL_RETRY_SECONDS;
         loop {
             match client
                 .post(
                     topic_url,
-                    notification.message.as_bytes(),
-                    &[("Priority", notification.priority)],
+                    notification.message().as_bytes(),
+                    &[notification.priority_header()],
                 )
                 .await
             {
@@ -164,7 +170,7 @@ async fn send_notifications(stack: Stack<'static>, topic_url: &'static str) -> !
                     };
                     log::error!("ntfy send failed ({error}); retry in {delay}s");
                     Timer::after(Duration::from_secs(delay)).await;
-                    retry_seconds = (retry_seconds * 2).min(60);
+                    retry_seconds = (retry_seconds * 2).min(MAX_RETRY_SECONDS);
                 }
             }
         }
@@ -174,12 +180,13 @@ async fn send_notifications(stack: Stack<'static>, topic_url: &'static str) -> !
 /// `/auth` checks read access without publishing. It cannot prove write access
 /// or that a subscriber exists; ntfy creates topics on first use.
 async fn probe_topic(stack: Stack<'static>, topic_url: &str) {
-    let mut url = String::<256>::new();
+    let mut url = String::<{ ntfy_sdk::AUTH_URL_CAPACITY }>::new();
     // NtfyConfig validates the length, so appending /auth always fits.
     url.push_str(topic_url).expect("validated topic URL");
-    url.push_str("/auth").expect("validated topic URL");
+    url.push_str(ntfy_sdk::AUTH_PATH)
+        .expect("validated topic URL");
     let client = http::Client::new(stack);
-    for attempt in 1..=3 {
+    for attempt in 1..=PROBE_ATTEMPTS {
         let mut buffer = [0; 1024];
         let valid = match client.get(&url, &mut buffer).await {
             Ok(body) => ntfy_probe::has_read_access(body),
@@ -192,9 +199,12 @@ async fn probe_topic(stack: Stack<'static>, topic_url: &str) {
             log::info!("ntfy topic read-access probe succeeded");
             return;
         }
-        if attempt == 3 {
-            panic!("ntfy topic access probe failed after 3 attempts");
+        if attempt == PROBE_ATTEMPTS {
+            panic!(
+                "ntfy topic access probe failed after {} attempts",
+                PROBE_ATTEMPTS
+            );
         }
-        Timer::after(Duration::from_secs(3)).await;
+        Timer::after(PROBE_RETRY_INTERVAL).await;
     }
 }

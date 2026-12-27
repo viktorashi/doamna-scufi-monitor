@@ -6,6 +6,7 @@ mod http;
 mod network;
 mod ntfy;
 mod ntfy_probe;
+pub mod ntfy_sdk;
 mod outbox;
 mod retry_after;
 pub use ntfy::{NtfyConfig, NtfyNotifier};

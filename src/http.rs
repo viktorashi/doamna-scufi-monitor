@@ -12,6 +12,9 @@ use reqwless::{
     request::{Method, RequestBuilder},
 };
 
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+const RETRY_AFTER_HEADER: &str = "Retry-After";
+
 #[derive(Debug)]
 pub enum Error {
     Timeout,
@@ -47,7 +50,7 @@ impl<'d> Client<'d> {
 
     /// Fetch a response body into the supplied buffer, requiring HTTP 2xx.
     pub async fn get<'b>(&self, url: &str, buffer: &'b mut [u8]) -> Result<&'b [u8], Error> {
-        with_timeout(Duration::from_secs(20), self.get_inner(url, buffer))
+        with_timeout(REQUEST_TIMEOUT, self.get_inner(url, buffer))
             .await
             .map_err(|_| Error::Timeout)?
     }
@@ -82,7 +85,7 @@ impl<'d> Client<'d> {
         body: &[u8],
         headers: &[(&str, &str)],
     ) -> Result<(), Error> {
-        with_timeout(Duration::from_secs(20), self.post_inner(url, body, headers))
+        with_timeout(REQUEST_TIMEOUT, self.post_inner(url, body, headers))
             .await
             .map_err(|_| Error::Timeout)?
     }
@@ -113,7 +116,7 @@ impl<'d> Client<'d> {
         } else {
             let retry_after_seconds = response
                 .headers()
-                .find(|(name, _)| name.eq_ignore_ascii_case("retry-after"))
+                .find(|(name, _)| name.eq_ignore_ascii_case(RETRY_AFTER_HEADER))
                 .and_then(|(_, value)| crate::retry_after::parse(value));
             Err(Error::Status {
                 code: response.status.0,

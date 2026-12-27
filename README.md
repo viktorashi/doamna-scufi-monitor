@@ -36,6 +36,10 @@ topic URL. If `DebugNotifier` is selected instead, no Wi-Fi or ntfy variables
 are needed and Wi-Fi is not started. The network dependencies remain in the
 Cargo build, but the debug notifier does not initialize them at runtime.
 
+`ntfy_sdk` provides `Notification` and the typed priorities `Min`, `Low`,
+`Default`, `High`, and `Max`; the notifier uses `Min` for in-bed and `Max` for
+standing.
+
 With ntfy selected, the app retries Wi-Fi for up to 30 seconds and allows 45
 seconds for DHCP. At startup, it checks the topic's `/auth` endpoint without
 publishing; failure after three attempts causes a panic. The configured
