@@ -1,9 +1,7 @@
 #![no_std]
 
-use esp_hal::gpio::Input;
-
 #[derive(PartialEq, Debug)]
-enum Pozitie {
+pub enum Pozitie {
     InPat,
     InPicioare,
 }
@@ -15,20 +13,33 @@ impl Default for Pozitie {
 }
 
 impl Pozitie {
-    fn switch(mut self) {
-        if self == Self::InPat {
-            self = Self::InPicioare;
+    pub fn switch(&mut self) {
+        if *self == Self::InPat {
+            *self = Self::InPicioare;
             log::error!("BAA VEZI s-a ridicat Scufileasa in picioare");
         } else {
-            self = Self::InPat;
+            *self = Self::InPat;
             log::debug!("Scufileasa e {:#?}", self);
         }
         // crash-only design
-        save_to_nvs(self)
+        save_to_nvs_if_new(self)
     }
 }
 
-fn save_to_nvs(pozitie: Pozitie) {
+fn save_to_nvs_if_new(pozitie: &Pozitie) {
+    let maybe_old_pozitie = read_last_pozitie_from_nvs();
+    //TODO: nu stiu daca chiar are rost asta. poate daca a dat fail scrierea? nu doar supraincarc
+    //read-write cycleurile si mai mult cu treaba asta tho? i could just write, and only read back
+    //on init
+    if let Some(old_pozitie) = maybe_old_pozitie {
+        if *pozitie != old_pozitie {
+            //salveaza
+            unimplemented!()
+        }
+    }
+}
+
+pub fn read_last_pozitie_from_nvs() -> Option<Pozitie> {
     unimplemented!()
 }
 

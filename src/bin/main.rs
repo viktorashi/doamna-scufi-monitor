@@ -16,9 +16,10 @@ use critical_section::Mutex;
 use doamna_scufileasa_proiect_esp32::*;
 use embassy_executor::Spawner;
 use embassy_time::{Duration, Timer};
+use esp_backtrace as _;
 use esp_hal::{
     clock::CpuClock,
-    gpio::{Event, Input, InputConfig},
+    gpio::{Input, InputConfig, Pull},
     timer::timg::TimerGroup,
 };
 use log::info;
@@ -61,14 +62,9 @@ async fn main(spawner: Spawner) -> ! {
 
     let pin_preș = peripherals.GPIO3;
     let preș_config = InputConfig::default().with_pull(Pull::Up);
-    let buton_preș = Input::new(pin_preș, preș_config);
+    let mut buton_preș = Input::new(pin_preș, preș_config);
 
-    static POZITIE_SCUFILEASA: Mutex<RefCell<Option<Pozitie>>> = Mutex::new(RefCell::new(None));
-
-    critical_section::with(|cs| {
-        buton_preș.listen(Event::FallingEdge);
-        BUTTON.borrow_ref_mut(cs).replace(buton_preș);
-    });
+    let mut pozitie_scufileasa = read_last_pozitie_from_nvs().unwrap_or_default();
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
 
@@ -84,15 +80,15 @@ async fn main(spawner: Spawner) -> ! {
         buton_preș.wait_for_rising_edge().await;
 
         //TODO: trebuie facuta logica de debounce si ce se intampla cand se porneste prima data?
-        match POZITIE_SCUFILEASA {
+        match pozitie_scufileasa {
             Pozitie::InPat => {
                 // as soon as she steps down
-                POZITIE_SCUFILEASA.switch()
+                pozitie_scufileasa.switch()
             }
             Pozitie::InPicioare => {
                 // pana se ridica inapoi sus in pat
-                button.wait_for_rising_edge().await;
-                POZITIE_SCUFILEASA.switch()
+                buton_preș.wait_for_rising_edge().await;
+                pozitie_scufileasa.switch()
             }
         }
     }
