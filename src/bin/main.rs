@@ -29,36 +29,6 @@ extern crate alloc;
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
 
-// You will need to store the `Input` object in a static variable so
-// that the interrupt handler can access it.
-static BUTTON: Mutex<RefCell<Option<Input>>> = Mutex::new(RefCell::new(None));
-static POZITIE_SCUFILEASA: Mutex<RefCell<Option<Pozitie>>> = Mutex::new(RefCell::new(None));
-
-#[esp_hal::handler]
-fn handler() {
-    critical_section::with(|cs| {
-        let mut button = BUTTON.borrow_ref_mut(cs);
-        let Some(button) = button.as_mut() else {
-            // Some other interrupt has occurred
-            // before the button was set up.
-            return;
-        };
-
-        //QUESTION: de ce ar mai fi nevoie de Iful asta? evident ca e set, doar sunt in in
-        //handler nu? lmao?
-        if button.is_interrupt_set() {
-            if POZITIE_SCUFILEASA == Pozizitie::InPat {
-                // as soon as she steps down
-                POZITIE_SCUFILEASA.switch()
-            } else {
-                // pana se ridica inapoi sus in pat
-                button.wait_for_rising_edge().await;
-                POZITIE_SCUFILEASA.switch()
-            }
-        }
-    });
-}
-
 #[allow(
     clippy::large_stack_frames,
     reason = "it's not unusual to allocate larger buffers etc. in main"
@@ -93,6 +63,8 @@ async fn main(spawner: Spawner) -> ! {
     let preș_config = InputConfig::default().with_pull(Pull::Up);
     let buton_preș = Input::new(pin_preș, preș_config);
 
+    static POZITIE_SCUFILEASA: Mutex<RefCell<Option<Pozitie>>> = Mutex::new(RefCell::new(None));
+
     critical_section::with(|cs| {
         buton_preș.listen(Event::FallingEdge);
         BUTTON.borrow_ref_mut(cs).replace(buton_preș);
@@ -109,9 +81,19 @@ async fn main(spawner: Spawner) -> ! {
     let _ = spawner;
 
     loop {
-        info!("Hello world!");
-        Timer::after(Duration::from_secs(5)).await;
-    }
+        buton_preș.wait_for_rising_edge().await;
 
-    // for inspiration have a look at the examples at https://github.com/esp-rs/esp-hal/tree/esp-hal-v1.3.0/examples
+        //TODO: trebuie facuta logica de debounce si ce se intampla cand se porneste prima data?
+        match POZITIE_SCUFILEASA {
+            Pozitie::InPat => {
+                // as soon as she steps down
+                POZITIE_SCUFILEASA.switch()
+            }
+            Pozitie::InPicioare => {
+                // pana se ridica inapoi sus in pat
+                button.wait_for_rising_edge().await;
+                POZITIE_SCUFILEASA.switch()
+            }
+        }
+    }
 }
