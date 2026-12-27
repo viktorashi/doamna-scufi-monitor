@@ -3,20 +3,28 @@
 use embassy_executor::Spawner;
 use embassy_net::Stack;
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
+use esp_hal::peripherals::WIFI;
+use static_cell::StaticCell;
 
-use crate::{DebugNotifier, MESAJ_IN_PAT, MESAJ_IN_PICIOARE, Notifier, http};
+use crate::{DebugNotifier, MESAJ_IN_PAT, MESAJ_IN_PICIOARE, Notifier, http, network};
 
 static NOTIFICATIONS: Channel<CriticalSectionRawMutex, Notification, 8> = Channel::new();
+static WIFI_HEAP_INITIALIZED: StaticCell<()> = StaticCell::new();
 
 struct Notification {
     message: &'static str,
     priority: &'static str,
 }
 
-pub struct NtfyNotifier;
+/// Compile-time configuration supplied by `ntfy_config!()`.
+pub struct NtfyConfig {
+    ssid: &'static str,
+    password: &'static str,
+    topic_url: &'static str,
+}
 
-impl NtfyNotifier {
-    pub fn start(stack: Stack<'static>, spawner: Spawner) -> Self {
+impl NtfyConfig {
+    pub const fn new(ssid: &'static str, password: &'static str, topic_url: &'static str) -> Self {
         // A topic URL needs plain HTTP, a host, and a non-empty path. The HTTP
         // client still validates the full URL when it sends a notification.
         const fn has_topic_url(url: &str) -> bool {
@@ -53,16 +61,32 @@ impl NtfyNotifier {
             }
             true
         }
-        const URL: &str = env!(
-            "NTFY_TOPIC_URL",
-            "NTFY_TOPIC_URL is required with the ntfy feature"
-        );
-        const _: () = assert!(
-            has_topic_url(URL),
+        assert!(
+            has_topic_url(topic_url),
             "NTFY_TOPIC_URL must be an http:// URL with a host and topic"
         );
-        spawner.spawn(send_notifications(stack, URL).expect("ntfy task already running"));
-        Self
+        Self {
+            ssid,
+            password,
+            topic_url,
+        }
+    }
+}
+
+pub struct NtfyNotifier {
+    _private: (),
+}
+
+impl NtfyNotifier {
+    /// Starts Wi-Fi and the sender after the application has started the RTOS.
+    pub async fn start(wifi: WIFI<'static>, spawner: Spawner, config: NtfyConfig) -> Self {
+        WIFI_HEAP_INITIALIZED.init(());
+        // The radio needs additional heap; register this region only once.
+        esp_alloc::heap_allocator!(size: 36 * 1024);
+        let stack = network::start(wifi, spawner, config.ssid, config.password).await;
+        spawner
+            .spawn(send_notifications(stack, config.topic_url).expect("ntfy task already running"));
+        Self { _private: () }
     }
 
     fn enqueue(&self, message: &'static str, priority: &'static str) {

@@ -2,14 +2,26 @@
 
 mod pres;
 pub use pres::Pres;
-#[cfg(feature = "ntfy")]
 mod http;
-#[cfg(feature = "ntfy")]
-pub mod network;
-#[cfg(feature = "ntfy")]
+mod network;
 mod ntfy;
-#[cfg(feature = "ntfy")]
-pub use ntfy::NtfyNotifier;
+pub use ntfy::{NtfyConfig, NtfyNotifier};
+
+/// Read and validate the ntfy configuration only where this macro is used.
+#[macro_export]
+macro_rules! ntfy_config {
+    () => {{
+        const CONFIG: $crate::NtfyConfig = $crate::NtfyConfig::new(
+            env!("SSID", "SSID is required for NtfyNotifier"),
+            env!("PASSWORD", "PASSWORD is required for NtfyNotifier"),
+            env!(
+                "NTFY_TOPIC_URL",
+                "NTFY_TOPIC_URL is required for NtfyNotifier"
+            ),
+        );
+        CONFIG
+    }};
+}
 
 use embassy_embedded_hal::adapter::BlockingAsync;
 use esp_bootloader_esp_idf::partitions::{

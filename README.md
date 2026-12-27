@@ -24,14 +24,19 @@ cargo run
 `SSID` and `PASSWORD` are embedded in the resulting firmware. Do not commit the
 `.env` file or share firmware images unless exposing those credentials is OK.
 
-`ntfy` is enabled by default; its URL must be set at build time. For the
-standalone debug notifier, no Wi-Fi or ntfy variables are needed:
+Select the notifier in `src/bin/main.rs` by uncommenting one of these lines:
 
-```sh
-cargo run --no-default-features
+```rust
+let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!()).await;
+// let notifier = DebugNotifier;
 ```
 
-With ntfy enabled, Wi-Fi failures, a missing IP configuration, a full notification
+`ntfy_config!()` requires all three variables at compile time and validates the
+topic URL. If `DebugNotifier` is selected instead, no Wi-Fi or ntfy variables
+are needed and Wi-Fi is not started. The network dependencies remain in the
+Cargo build, but the debug notifier does not initialize them at runtime.
+
+With ntfy selected, Wi-Fi failures, a missing IP configuration, a full notification
 queue, an HTTP failure, or a request timeout cause a panic. The configured
 `esp-backtrace` handler reports the panic over UART and halts; it is not configured
 to restart the device. Wi-Fi association times out after 30 seconds; obtaining

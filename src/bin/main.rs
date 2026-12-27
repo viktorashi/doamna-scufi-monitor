@@ -65,24 +65,14 @@ async fn main(spawner: Spawner) -> ! {
     let mut preș = Pres::new(buton_preș, Duration::from_millis(holup_ms));
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
-    // esp-radio needs a heap in addition to the reclaimed bootloader memory.
-    #[cfg(feature = "ntfy")]
-    esp_alloc::heap_allocator!(size: 36 * 1024);
-
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0);
     info!("Embassy initialized!");
 
-    #[cfg(feature = "ntfy")]
-    let notifier = {
-        let stack = network::start(peripherals.WIFI, spawner).await;
-        NtfyNotifier::start(stack, spawner)
-    };
-    #[cfg(not(feature = "ntfy"))]
-    let notifier = {
-        let _ = spawner;
-        DebugNotifier
-    };
+    // Choose one notifier here. ntfy_config! requires the variables at build time.
+    let _ = spawner; // DebugNotifier does not spawn tasks.
+    let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!()).await;
+    // let notifier = DebugNotifier;
     let mut scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, notifier).await;
 
     loop {

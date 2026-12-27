@@ -12,20 +12,25 @@ use static_cell::StaticCell;
 static RESOURCES: StaticCell<StackResources<3>> = StaticCell::new();
 
 /// Start after the allocator and scheduler, and fail if Wi-Fi/DHCP cannot start.
-pub async fn start(wifi: WIFI<'static>, spawner: Spawner) -> Stack<'static> {
+pub async fn start(
+    wifi: WIFI<'static>,
+    spawner: Spawner,
+    ssid: &str,
+    password: &str,
+) -> Stack<'static> {
     let mut controller = match WifiController::new(wifi, Default::default()) {
         Ok(controller) => controller,
         Err(error) => {
             panic!("Wi-Fi initialization failed: {:?}", error);
         }
     };
-    let ssid = match env!("SSID").try_into() {
+    let ssid = match ssid.try_into() {
         Ok(ssid) => ssid,
         Err(_) => {
             panic!("invalid Wi-Fi SSID; notifications unavailable");
         }
     };
-    let password = match env!("PASSWORD").try_into() {
+    let password = match password.try_into() {
         Ok(password) => password,
         Err(_) => {
             panic!("invalid Wi-Fi password; notifications unavailable");
