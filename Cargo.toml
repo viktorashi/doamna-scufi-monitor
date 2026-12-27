@@ -25,10 +25,16 @@ esp-rtos = { version = "0.5.0", features = [
   "log-04",
 ] }
 
-esp-bootloader-esp-idf = { version = "0.7.0", features = ["esp32", "log-04", "unstable-hal", "embedded-storage"] }
+esp-bootloader-esp-idf = { version = "0.7.0", features = [
+  "esp32",
+  "log-04",
+  "unstable-hal",
+  "embedded-storage",
+] }
 
 embassy-net = { version = "0.9.1", features = [
   "dhcpv4",
+  "dns",
   "log",
   "medium-ethernet",
   "tcp",
@@ -72,6 +78,8 @@ critical-section = "1.2.0"
 static_cell = "2.1.1"
 sequential-storage = "8.0.2"
 embassy-embedded-hal = "0.6.0"
+reqwless = { version = "0.14.0", default-features = false }
+embassy-sync = "0.8.0"
 
 
 # For fine tuning these settings, please refer to https://doc.rust-lang.org/cargo/reference/profiles.html
@@ -80,8 +88,15 @@ embassy-embedded-hal = "0.6.0"
 # Always build with some optimizations enabled.
 opt-level = "s"
 
+# esp-radio's Wi-Fi blobs require optimization level 2 or 3.
+[profile.dev.package.esp-radio]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1 # LLVM can perform better optimizations using a single thread
 debug = 2         # prefer slower builds but better debugging experience
 lto = 'fat'
 opt-level = 's'
+
+[profile.release.package.esp-radio]
+opt-level = 3

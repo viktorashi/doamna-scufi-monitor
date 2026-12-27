@@ -2,6 +2,10 @@
 
 mod pres;
 pub use pres::Pres;
+mod http;
+pub mod network;
+mod ntfy;
+pub use ntfy::NtfyNotifier;
 
 use embassy_embedded_hal::adapter::BlockingAsync;
 use esp_bootloader_esp_idf::partitions::{
@@ -88,15 +92,18 @@ pub trait Notifier {
     fn in_picioare(&mut self);
 }
 
+const MESAJ_IN_PAT: &str = "Scufileasa e in pat";
+const MESAJ_IN_PICIOARE: &str = "BAA VEZI s-a ridicat Scufileasa in picioare";
+
 pub struct DebugNotifier;
 
 impl Notifier for DebugNotifier {
     fn in_pat(&mut self) {
-        log::debug!("Scufileasa e in pat");
+        log::debug!("{}", MESAJ_IN_PAT);
     }
 
     fn in_picioare(&mut self) {
-        log::error!("BAA VEZI s-a ridicat Scufileasa in picioare");
+        log::error!("{}", MESAJ_IN_PICIOARE);
     }
 }
 
