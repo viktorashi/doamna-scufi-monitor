@@ -61,14 +61,13 @@ async fn main(spawner: Spawner) -> ! {
     let preș_config = InputConfig::default().with_pull(Pull::Up);
     let mut buton_preș = Input::new(pin_preș, preș_config);
 
-    let mut storage = PozitieStorage::new(peripherals.FLASH);
-    let mut pozitie_scufileasa = storage.read_last_pozitie().await.unwrap_or_default();
-
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0);
     info!("Embassy initialized!");
+
+    let mut scufileasa = PozitionatorScufileasa::new(peripherals.FLASH).await;
 
     // TODO: Spawn some tasks
     let _ = spawner;
@@ -77,17 +76,16 @@ async fn main(spawner: Spawner) -> ! {
         buton_preș.wait_for_rising_edge().await;
 
         //TODO: trebuie facuta logica de debounce si ce se intampla cand se porneste prima data?
-        match pozitie_scufileasa {
+        match scufileasa.pozitie() {
             Pozitie::InPat => {
                 // as soon as she steps down
-                pozitie_scufileasa.switch()
+                scufileasa.switch().await
             }
             Pozitie::InPicioare => {
                 // pana se ridica inapoi sus in pat
                 buton_preș.wait_for_rising_edge().await;
-                pozitie_scufileasa.switch()
+                scufileasa.switch().await
             }
         }
-        storage.save_to_flash(&pozitie_scufileasa).await;
     }
 }

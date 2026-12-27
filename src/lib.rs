@@ -21,15 +21,13 @@ const POZITIE_KEY: u8 = 0;
 type PozitieMap<'a, 'd> =
     MapStorage<u8, BlockingAsync<FlashRegion<'a, 'd>>, Cache<Uncached, Uncached, Uncached, u8>>;
 
-/// Owns the flash and remembers which position was last saved successfully.
-/// This uses sequential-storage, not ESP-IDF NVS.
-pub struct PozitieStorage<'d> {
+struct PozitieStorage<'d> {
     flash: Flash<'d, Blocking>,
     partition: PartitionEntry,
 }
 
 impl<'d> PozitieStorage<'d> {
-    pub fn new(peripheral: FLASH<'d>) -> Self {
+    fn new(peripheral: FLASH<'d>) -> Self {
         let mut flash =
             Flash::new(peripheral, FlashConfig::default()).expect("flash initialization failed");
         let mut table_buffer = [0; PARTITION_TABLE_MAX_LEN];
@@ -64,18 +62,15 @@ impl<'d> PozitieStorage<'d> {
     }
 
     /// Returns None only when no position has been stored yet.
-    pub async fn read_last_pozitie(&mut self) -> Option<Pozitie> {
+    async fn read_last_pozitie(&mut self) -> Option<Pozitie> {
         let mut buffer = [0u8; 16];
-        let saved = self
-            .map()
+        self.map()
             .fetch_item::<Pozitie>(&mut buffer, &POZITIE_KEY)
             .await
-            .expect("cannot read saved position");
-        saved
+            .expect("cannot read saved position")
     }
 
-    /// Write only if the position differs from the last successful read/write.
-    pub async fn save_to_flash(&mut self, pozitie: &Pozitie) {
+    async fn save_to_flash(&mut self, pozitie: &Pozitie) {
         let mut buffer = [0u8; 16];
         self.map()
             .store_item(&mut buffer, &POZITIE_KEY, pozitie)
@@ -85,13 +80,44 @@ impl<'d> PozitieStorage<'d> {
     }
 }
 
+pub struct PozitionatorScufileasa<'d> {
+    pozitie: Pozitie,
+    storage: PozitieStorage<'d>,
+}
+
+impl<'d> PozitionatorScufileasa<'d> {
+    pub async fn new(peripheral: FLASH<'d>) -> Self {
+        let mut storage = PozitieStorage::new(peripheral);
+        let pozitie = storage.read_last_pozitie().await.unwrap_or_default();
+        Self { pozitie, storage }
+    }
+
+    pub fn pozitie(&self) -> Pozitie {
+        self.pozitie
+    }
+
+    pub async fn switch(&mut self) {
+        let urmatoarea = match self.pozitie {
+            Pozitie::InPat => {
+                log::error!("BAA VEZI s-a ridicat Scufileasa in picioare");
+                Pozitie::InPicioare
+            }
+            Pozitie::InPicioare => {
+                log::debug!("Scufileasa e {:#?}", self.pozitie);
+                Pozitie::InPat
+            }
+        };
+        self.storage.save_to_flash(&urmatoarea).await;
+        self.pozitie = urmatoarea;
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Pozitie {
     InPat,
     InPicioare,
 }
 
-// Keep the on-flash format compatible: InPat = 0, InPicioare = 1.
 impl<'a> Value<'a> for Pozitie {
     fn serialize_into(&self, buffer: &mut [u8]) -> Result<usize, SerializationError> {
         <u8 as Value>::serialize_into(&self.to_stored(), buffer)
@@ -111,17 +137,6 @@ impl Default for Pozitie {
 }
 
 impl Pozitie {
-    pub fn switch(&mut self) {
-        if *self == Self::InPat {
-            *self = Self::InPicioare;
-            log::error!("BAA VEZI s-a ridicat Scufileasa in picioare");
-        } else {
-            *self = Self::InPat;
-            log::debug!("Scufileasa e {:#?}", self);
-        }
-    }
-
-    // Explicit encoding: Rust enum layout is not a storage format.
     pub fn to_stored(&self) -> u8 {
         match self {
             Self::InPat => 0,
@@ -137,33 +152,3 @@ impl Pozitie {
         }
     }
 }
-
-// #[esp_hal::handler]
-//TODO: de unde naiba tin eu minte si iau inapoi state that's chip-wide volatil? am citit ca sunt
-//gen 1000 de moduri de tinut chestii in RAM. Unele mai rapide dar care consuma mai mult, altele
-//invers etcetc.
-//
-//
-//TODO: should this be an IPC or software interrupt?
-// fn handle_preș_inchis(pozitie_scufileasa: Pozitie, buton_preș: Input) -> ! {
-//     if pozitie_scufileasa == Pozizitie::InPat {
-//         pozitie_scufileasa.switch()
-//     } else {
-//         // # gen pana se ridica inapoi in pat
-//         buton_preș.wait_for_high().await;
-//         pozitie_scufileasa.switch()
-//     }
-// }
-//
-//
-// handlePreșInchis(
-// 	if scufleasa == Pozizitie::InPat{
-// 		scufileasa.switch()
-// 	}
-// 	else
-// 	{
-// 		# gen pana se ridica inapoi in pat
-// 		await PreșDeschis()
-// 		scufileasa.switch()
-// 	}
-// )
