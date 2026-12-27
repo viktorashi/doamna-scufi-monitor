@@ -1,19 +1,39 @@
-//! Queue notifications without making the pressure-plate task wait for Wi-Fi.
+//! Queue notifications for an async sender, applying backpressure when full.
 
 use embassy_executor::Spawner;
 use embassy_net::Stack;
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
+use embassy_time::{Duration, Timer};
 use esp_hal::peripherals::WIFI;
+use heapless::String;
 use static_cell::StaticCell;
 
-use crate::{DebugNotifier, MESAJ_IN_PAT, MESAJ_IN_PICIOARE, Notifier, http, network};
+use crate::{
+    DebugNotifier, MESAJ_IN_PAT, MESAJ_IN_PICIOARE, Notifier, http, network, ntfy_probe,
+    outbox::Outbox,
+};
 
-static NOTIFICATIONS: Channel<CriticalSectionRawMutex, Notification, 8> = Channel::new();
+static NOTIFICATIONS: Outbox<Notification, 8> = Outbox::new();
 static WIFI_HEAP_INITIALIZED: StaticCell<()> = StaticCell::new();
 
 struct Notification {
     message: &'static str,
     priority: &'static str,
+}
+
+/// Read and validate the ntfy configuration only where this macro is used.
+#[macro_export]
+macro_rules! ntfy_config {
+    () => {{
+        const CONFIG: $crate::NtfyConfig = $crate::NtfyConfig::new(
+            env!("SSID", "SSID is required for NtfyNotifier"),
+            env!("PASSWORD", "PASSWORD is required for NtfyNotifier"),
+            env!(
+                "NTFY_TOPIC_URL",
+                "NTFY_TOPIC_URL is required for NtfyNotifier"
+            ),
+        );
+        CONFIG
+    }};
 }
 
 /// Compile-time configuration supplied by `ntfy_config!()`.
@@ -46,15 +66,21 @@ impl NtfyConfig {
                 }
                 i += 1;
             }
-            if i == scheme.len() || i + 1 >= bytes.len() {
+            if i == scheme.len() || i + 1 >= bytes.len() || bytes.len() > 251 {
                 return false;
             }
             i += 1;
-            if bytes[i] == b'?' || bytes[i] == b'#' || bytes[i] == b'/' {
+            if bytes.len() - i > 64 {
                 return false;
             }
             while i < bytes.len() {
-                if bytes[i] <= b' ' || bytes[i] >= 0x7f {
+                let c = bytes[i];
+                if !(c >= b'a' && c <= b'z'
+                    || c >= b'A' && c <= b'Z'
+                    || c >= b'0' && c <= b'9'
+                    || c == b'_'
+                    || c == b'-')
+                {
                     return false;
                 }
                 i += 1;
@@ -74,7 +100,7 @@ impl NtfyConfig {
 }
 
 pub struct NtfyNotifier {
-    _private: (),
+    flush_id: u64,
 }
 
 impl NtfyNotifier {
@@ -84,30 +110,28 @@ impl NtfyNotifier {
         // The radio needs additional heap; register this region only once.
         esp_alloc::heap_allocator!(size: 36 * 1024);
         let stack = network::start(wifi, spawner, config.ssid, config.password).await;
+        probe_topic(stack, config.topic_url).await;
         spawner
             .spawn(send_notifications(stack, config.topic_url).expect("ntfy task already running"));
-        Self { _private: () }
+        Self { flush_id: 0 }
     }
 
-    fn enqueue(&self, message: &'static str, priority: &'static str) {
-        if NOTIFICATIONS
-            .try_send(Notification { message, priority })
-            .is_err()
-        {
-            panic!("ntfy queue full: cannot send notification");
-        }
+    async fn enqueue(&mut self, message: &'static str, priority: &'static str) {
+        NOTIFICATIONS
+            .push(Notification { message, priority }, &mut self.flush_id)
+            .await;
     }
 }
 
 impl Notifier for NtfyNotifier {
-    fn in_pat(&mut self) {
-        DebugNotifier.in_pat();
-        self.enqueue(MESAJ_IN_PAT, "1");
+    async fn in_pat(&mut self) {
+        DebugNotifier.in_pat().await;
+        self.enqueue(MESAJ_IN_PAT, "1").await;
     }
 
-    fn in_picioare(&mut self) {
-        DebugNotifier.in_picioare();
-        self.enqueue(MESAJ_IN_PICIOARE, "5");
+    async fn in_picioare(&mut self) {
+        DebugNotifier.in_picioare().await;
+        self.enqueue(MESAJ_IN_PICIOARE, "5").await;
     }
 }
 
@@ -115,26 +139,62 @@ impl Notifier for NtfyNotifier {
 async fn send_notifications(stack: Stack<'static>, topic_url: &'static str) -> ! {
     let client = http::Client::new(stack);
     loop {
-        let notification = NOTIFICATIONS.receive().await;
-        assert!(
-            stack.is_config_up(),
-            "ntfy unavailable: no IP configuration"
-        );
-        let result = client
-            .post(
-                topic_url,
-                notification.message.as_bytes(),
-                &[("Priority", notification.priority)],
-            )
-            .await;
-        match result {
-            Ok(()) => {}
-            Err(http::Error::Timeout) => panic!("ntfy notification timed out"),
-            Err(http::Error::Request(error)) => panic!("ntfy request failed: {:?}", error),
-            Err(http::Error::Status(status)) => {
-                panic!("ntfy rejected notification: HTTP {}", status)
+        let notification = NOTIFICATIONS.next().await;
+        let mut retry_seconds = 5;
+        loop {
+            match client
+                .post(
+                    topic_url,
+                    notification.message.as_bytes(),
+                    &[("Priority", notification.priority)],
+                )
+                .await
+            {
+                Ok(()) => {
+                    log::info!("ntfy notification accepted");
+                    break;
+                }
+                Err(error) => {
+                    let delay = match error {
+                        http::Error::Status {
+                            retry_after_seconds: Some(seconds),
+                            ..
+                        } => retry_seconds.max(seconds),
+                        _ => retry_seconds,
+                    };
+                    log::error!("ntfy send failed ({error}); retry in {delay}s");
+                    Timer::after(Duration::from_secs(delay)).await;
+                    retry_seconds = (retry_seconds * 2).min(60);
+                }
             }
         }
-        log::info!("ntfy notification accepted");
+    }
+}
+
+/// `/auth` checks read access without publishing. It cannot prove write access
+/// or that a subscriber exists; ntfy creates topics on first use.
+async fn probe_topic(stack: Stack<'static>, topic_url: &str) {
+    let mut url = String::<256>::new();
+    // NtfyConfig validates the length, so appending /auth always fits.
+    url.push_str(topic_url).expect("validated topic URL");
+    url.push_str("/auth").expect("validated topic URL");
+    let client = http::Client::new(stack);
+    for attempt in 1..=3 {
+        let mut buffer = [0; 1024];
+        let valid = match client.get(&url, &mut buffer).await {
+            Ok(body) => ntfy_probe::has_read_access(body),
+            Err(error) => {
+                log::error!("ntfy topic probe failed: {error}");
+                false
+            }
+        };
+        if valid {
+            log::info!("ntfy topic read-access probe succeeded");
+            return;
+        }
+        if attempt == 3 {
+            panic!("ntfy topic access probe failed after 3 attempts");
+        }
+        Timer::after(Duration::from_secs(3)).await;
     }
 }

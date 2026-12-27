@@ -5,23 +5,10 @@ pub use pres::Pres;
 mod http;
 mod network;
 mod ntfy;
+mod ntfy_probe;
+mod outbox;
+mod retry_after;
 pub use ntfy::{NtfyConfig, NtfyNotifier};
-
-/// Read and validate the ntfy configuration only where this macro is used.
-#[macro_export]
-macro_rules! ntfy_config {
-    () => {{
-        const CONFIG: $crate::NtfyConfig = $crate::NtfyConfig::new(
-            env!("SSID", "SSID is required for NtfyNotifier"),
-            env!("PASSWORD", "PASSWORD is required for NtfyNotifier"),
-            env!(
-                "NTFY_TOPIC_URL",
-                "NTFY_TOPIC_URL is required for NtfyNotifier"
-            ),
-        );
-        CONFIG
-    }};
-}
 
 use embassy_embedded_hal::adapter::BlockingAsync;
 use esp_bootloader_esp_idf::partitions::{
@@ -104,8 +91,8 @@ impl<'d> PozitieStorage<'d> {
 }
 
 pub trait Notifier {
-    fn in_pat(&mut self);
-    fn in_picioare(&mut self);
+    fn in_pat(&mut self) -> impl core::future::Future<Output = ()>;
+    fn in_picioare(&mut self) -> impl core::future::Future<Output = ()>;
 }
 
 const MESAJ_IN_PAT: &str = "Scufileasa e in pat";
@@ -114,11 +101,11 @@ const MESAJ_IN_PICIOARE: &str = "BAA VEZI s-a ridicat Scufileasa in picioare";
 pub struct DebugNotifier;
 
 impl Notifier for DebugNotifier {
-    fn in_pat(&mut self) {
+    async fn in_pat(&mut self) {
         log::debug!("{}", MESAJ_IN_PAT);
     }
 
-    fn in_picioare(&mut self) {
+    async fn in_picioare(&mut self) {
         log::error!("{}", MESAJ_IN_PICIOARE);
     }
 }
@@ -147,11 +134,11 @@ impl<'d, N: Notifier> PozitionatorScufileasa<'d, N> {
     pub async fn switch(&mut self) {
         let urmatoarea = match self.pozitie {
             Pozitie::InPat => {
-                self.notifier.in_picioare();
+                self.notifier.in_picioare().await;
                 Pozitie::InPicioare
             }
             Pozitie::InPicioare => {
-                self.notifier.in_pat();
+                self.notifier.in_pat().await;
                 Pozitie::InPat
             }
         };

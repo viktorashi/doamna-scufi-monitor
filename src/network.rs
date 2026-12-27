@@ -2,7 +2,7 @@
 
 use embassy_executor::Spawner;
 use embassy_net::{Config as NetConfig, Runner, Stack, StackResources};
-use embassy_time::{Duration, with_timeout};
+use embassy_time::{Duration, Timer, with_timeout};
 use esp_hal::{peripherals::WIFI, rng::Rng};
 use esp_radio::wifi::{
     AuthenticationMethodConfig, Config as WifiConfig, Interface, WifiController, sta::StationConfig,
@@ -69,20 +69,36 @@ async fn run_stack(mut runner: Runner<'static, Interface>) -> ! {
 
 #[embassy_executor::task]
 async fn maintain_wifi(mut controller: WifiController<'static>) -> ! {
-    with_timeout(Duration::from_secs(30), controller.connect_async())
+    loop {
+        // A brief outage gets retries; fail only if we cannot reconnect in time.
+        with_timeout(Duration::from_secs(30), async {
+            loop {
+                match controller.connect_async().await {
+                    Ok(_) => break,
+                    Err(error) => {
+                        log::error!("Wi-Fi connection failed: {:?}; retrying", error);
+                        Timer::after(Duration::from_secs(5)).await;
+                    }
+                }
+            }
+        })
         .await
-        .expect("Wi-Fi connection timed out")
-        .expect("Wi-Fi connection failed");
-    log::info!("Wi-Fi connected");
-    let result = controller.wait_for_disconnect_async().await;
-    panic!(
-        "Wi-Fi disconnected or connection monitor failed: {:?}",
-        result
-    );
+        .expect("could not connect to Wi-Fi within 30 seconds");
+        log::info!("Wi-Fi connected");
+        let result = controller.wait_for_disconnect_async().await;
+        log::error!(
+            "Wi-Fi disconnected or monitor failed: {:?}; reconnecting",
+            result
+        );
+    }
 }
 
 #[embassy_executor::task]
 async fn watch_config(stack: Stack<'static>) -> ! {
-    stack.wait_config_down().await;
-    panic!("Wi-Fi lost its IP configuration");
+    loop {
+        stack.wait_config_down().await;
+        with_timeout(Duration::from_secs(45), stack.wait_config_up())
+            .await
+            .expect("Wi-Fi/DHCP did not recover an IP address within 45 seconds");
+    }
 }

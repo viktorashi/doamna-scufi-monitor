@@ -16,7 +16,20 @@ use reqwless::{
 pub enum Error {
     Timeout,
     Request(reqwless::Error),
-    Status(u16),
+    Status {
+        code: u16,
+        retry_after_seconds: Option<u64>,
+    },
+}
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Timeout => write!(f, "request timed out"),
+            Self::Request(error) => write!(f, "request failed: {error:?}"),
+            Self::Status { code, .. } => write!(f, "HTTP {code}"),
+        }
+    }
 }
 
 pub struct Client<'d> {
@@ -30,6 +43,36 @@ impl<'d> Client<'d> {
             stack,
             tcp_state: TcpClientState::new(),
         }
+    }
+
+    /// Fetch a response body into the supplied buffer, requiring HTTP 2xx.
+    pub async fn get<'b>(&self, url: &str, buffer: &'b mut [u8]) -> Result<&'b [u8], Error> {
+        with_timeout(Duration::from_secs(20), self.get_inner(url, buffer))
+            .await
+            .map_err(|_| Error::Timeout)?
+    }
+
+    async fn get_inner<'b>(&self, url: &str, buffer: &'b mut [u8]) -> Result<&'b [u8], Error> {
+        let tcp = TcpClient::new(self.stack, &self.tcp_state);
+        let dns = DnsSocket::new(self.stack);
+        let mut client = HttpClient::new(&tcp, &dns);
+        let mut request = client
+            .request(Method::GET, url)
+            .await
+            .map_err(Error::Request)?;
+        let response = request.send(buffer).await.map_err(Error::Request)?;
+        if !response.status.is_successful() {
+            return Err(Error::Status {
+                code: response.status.0,
+                retry_after_seconds: None,
+            });
+        }
+        response
+            .body()
+            .read_to_end()
+            .await
+            .map(|body| &*body)
+            .map_err(Error::Request)
     }
 
     /// POST bytes with caller-provided headers and require a 2xx response.
@@ -68,7 +111,14 @@ impl<'d> Client<'d> {
         if response.status.is_successful() {
             Ok(())
         } else {
-            Err(Error::Status(response.status.0))
+            let retry_after_seconds = response
+                .headers()
+                .find(|(name, _)| name.eq_ignore_ascii_case("retry-after"))
+                .and_then(|(_, value)| crate::retry_after::parse(value));
+            Err(Error::Status {
+                code: response.status.0,
+                retry_after_seconds,
+            })
         }
     }
 }

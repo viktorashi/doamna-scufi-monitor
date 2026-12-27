@@ -36,18 +36,33 @@ topic URL. If `DebugNotifier` is selected instead, no Wi-Fi or ntfy variables
 are needed and Wi-Fi is not started. The network dependencies remain in the
 Cargo build, but the debug notifier does not initialize them at runtime.
 
-With ntfy selected, Wi-Fi failures, a missing IP configuration, a full notification
-queue, an HTTP failure, or a request timeout cause a panic. The configured
-`esp-backtrace` handler reports the panic over UART and halts; it is not configured
-to restart the device. Wi-Fi association times out after 30 seconds; obtaining
-an IP address times out after 45 seconds. The HTTP request timeout is 20 seconds.
-Notifications are queued in RAM and aren't durable across a panic or reset.
+With ntfy selected, the app retries Wi-Fi for up to 30 seconds and allows 45
+seconds for DHCP. At startup, it checks the topic's `/auth` endpoint without
+publishing; failure after three attempts causes a panic. The configured
+`esp-backtrace` handler reports panics over UART and halts; it is not configured
+to restart the device.
 
-ntfy.sh creates topics on first publish: a successful POST does not prove that
-anyone is subscribed or that a phone received the notification.
+Failed POSTs are retried indefinitely with backoff (5 to 60 seconds); a numeric
+`Retry-After` header can extend the wait, up to 30 days. If the
+eight-item RAM queue fills, the sender flushes all older notifications before
+accepting the next one. **The sensor task waits during this flush**, so it can
+miss pressure-plate events and its current state update is delayed. Queued
+messages are not durable across a panic or reset; retrying after an ambiguous
+failure can produce duplicates.
+
+ntfy.sh creates topics on first use. The `/auth` check verifies read access, not
+write access or that a subscriber exists; it can reject a write-only topic. A
+successful POST does not prove that a phone received the notification.
 
 HTTP has no TLS: the topic and messages are visible and modifiable in transit.
 The public topic URL is not access control. Avoid sensitive information.
+
+Run the host-side outbox and response-parsing tests from the project directory:
+
+```sh
+project="$PWD"
+(cd /tmp/opencode && cargo +stable test --manifest-path "$project/tests/host/Cargo.toml" --target-dir /tmp/opencode/scufileasa-host-target)
+```
 
 `partitions.csv` requires a board with at least 2 MiB of flash. Changing the
 partition layout on an existing board can invalidate stored data; back it up
