@@ -2,9 +2,13 @@
 
 mod pres;
 pub use pres::Pres;
+#[cfg(feature = "ntfy")]
 mod http;
+#[cfg(feature = "ntfy")]
 pub mod network;
+#[cfg(feature = "ntfy")]
 mod ntfy;
+#[cfg(feature = "ntfy")]
 pub use ntfy::NtfyNotifier;
 
 use embassy_embedded_hal::adapter::BlockingAsync;

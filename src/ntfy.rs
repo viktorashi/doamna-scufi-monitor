@@ -3,7 +3,6 @@
 use embassy_executor::Spawner;
 use embassy_net::Stack;
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
-use embassy_time::{Duration, Timer};
 
 use crate::{DebugNotifier, MESAJ_IN_PAT, MESAJ_IN_PICIOARE, Notifier, http};
 
@@ -14,30 +13,64 @@ struct Notification {
     priority: &'static str,
 }
 
-pub struct NtfyNotifier {
-    available: bool,
-}
+pub struct NtfyNotifier;
 
 impl NtfyNotifier {
-    pub fn start(stack: Option<Stack<'static>>, spawner: Spawner) -> Self {
-        if let Some(stack) = stack {
-            spawner.spawn(send_notifications(stack).expect("ntfy task already running"));
+    pub fn start(stack: Stack<'static>, spawner: Spawner) -> Self {
+        // A topic URL needs plain HTTP, a host, and a non-empty path. The HTTP
+        // client still validates the full URL when it sends a notification.
+        const fn has_topic_url(url: &str) -> bool {
+            let bytes = url.as_bytes();
+            let scheme = b"http://";
+            if bytes.len() <= scheme.len() {
+                return false;
+            }
+            let mut i = 0;
+            while i < scheme.len() {
+                if bytes[i] != scheme[i] {
+                    return false;
+                }
+                i += 1;
+            }
+            while i < bytes.len() && bytes[i] != b'/' {
+                if bytes[i] <= b' ' || bytes[i] >= 0x7f || bytes[i] == b'?' || bytes[i] == b'#' {
+                    return false;
+                }
+                i += 1;
+            }
+            if i == scheme.len() || i + 1 >= bytes.len() {
+                return false;
+            }
+            i += 1;
+            if bytes[i] == b'?' || bytes[i] == b'#' || bytes[i] == b'/' {
+                return false;
+            }
+            while i < bytes.len() {
+                if bytes[i] <= b' ' || bytes[i] >= 0x7f {
+                    return false;
+                }
+                i += 1;
+            }
+            true
         }
-        Self {
-            available: stack.is_some(),
-        }
+        const URL: &str = env!(
+            "NTFY_TOPIC_URL",
+            "NTFY_TOPIC_URL is required with the ntfy feature"
+        );
+        const _: () = assert!(
+            has_topic_url(URL),
+            "NTFY_TOPIC_URL must be an http:// URL with a host and topic"
+        );
+        spawner.spawn(send_notifications(stack, URL).expect("ntfy task already running"));
+        Self
     }
 
     fn enqueue(&self, message: &'static str, priority: &'static str) {
-        if !self.available {
-            log::error!("ntfy unavailable: notification lost");
-            return;
-        }
         if NOTIFICATIONS
             .try_send(Notification { message, priority })
             .is_err()
         {
-            log::error!("ntfy queue full: notification lost");
+            panic!("ntfy queue full: cannot send notification");
         }
     }
 }
@@ -55,39 +88,29 @@ impl Notifier for NtfyNotifier {
 }
 
 #[embassy_executor::task]
-async fn send_notifications(stack: Stack<'static>) -> ! {
+async fn send_notifications(stack: Stack<'static>, topic_url: &'static str) -> ! {
     let client = http::Client::new(stack);
     loop {
         let notification = NOTIFICATIONS.receive().await;
-        loop {
-            stack.wait_config_up().await;
-            match client
-                .post(
-                    URL,
-                    notification.message.as_bytes(),
-                    &[("Priority", notification.priority)],
-                )
-                .await
-            {
-                Ok(()) => {
-                    log::info!("ntfy notification accepted");
-                    break;
-                }
-                // Redirects require TLS or another URL; most 4xx responses won't
-                // be fixed by retrying. Timeouts and rate limits can be transient.
-                Err(http::Error::Status(status))
-                    if (300..400).contains(&status)
-                        || ((400..500).contains(&status) && status != 408 && status != 429) =>
-                {
-                    log::error!("ntfy rejected notification: HTTP {}", status);
-                    break;
-                }
-                Err(http::Error::Request(error)) => {
-                    log::error!("ntfy request failed, retrying: {:?}", error);
-                }
-                Err(error) => log::error!("ntfy send failed, retrying: {:?}", error),
+        assert!(
+            stack.is_config_up(),
+            "ntfy unavailable: no IP configuration"
+        );
+        let result = client
+            .post(
+                topic_url,
+                notification.message.as_bytes(),
+                &[("Priority", notification.priority)],
+            )
+            .await;
+        match result {
+            Ok(()) => {}
+            Err(http::Error::Timeout) => panic!("ntfy notification timed out"),
+            Err(http::Error::Request(error)) => panic!("ntfy request failed: {:?}", error),
+            Err(http::Error::Status(status)) => {
+                panic!("ntfy rejected notification: HTTP {}", status)
             }
-            Timer::after(Duration::from_secs(10)).await;
         }
+        log::info!("ntfy notification accepted");
     }
 }
