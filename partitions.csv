@@ -1,0 +1,4 @@
+# Name,   Type, SubType, Offset,   Size,     Flags
+# Requires at least 2 MiB of flash. Do not move these after storing data.
+factory,  app,  factory, 0x10000,  0x1e0000,
+pozitie,  data, 0x06,    0x1f0000, 0x10000,

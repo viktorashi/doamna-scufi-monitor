@@ -25,7 +25,7 @@ esp-rtos = { version = "0.5.0", features = [
   "log-04",
 ] }
 
-esp-bootloader-esp-idf = { version = "0.7.0", features = ["esp32", "log-04"] }
+esp-bootloader-esp-idf = { version = "0.7.0", features = ["esp32", "log-04", "unstable-hal", "embedded-storage"] }
 
 embassy-net = { version = "0.9.1", features = [
   "dhcpv4",
@@ -70,6 +70,8 @@ smoltcp = { version = "0.14.0", default-features = false, features = [
 
 critical-section = "1.2.0"
 static_cell = "2.1.1"
+sequential-storage = "8.0.2"
+embassy-embedded-hal = "0.6.0"
 
 
 # For fine tuning these settings, please refer to https://doc.rust-lang.org/cargo/reference/profiles.html

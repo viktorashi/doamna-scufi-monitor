@@ -11,18 +11,22 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
-use core::cell::RefCell;
-use critical_section::Mutex;
 use doamna_scufileasa_proiect_esp32::*;
+use embassy_embedded_hal::adapter::BlockingAsync;
 use embassy_executor::Spawner;
-use embassy_time::{Duration, Timer};
 use esp_backtrace as _;
+use esp_bootloader_esp_idf::partitions::{PARTITION_TABLE_MAX_LEN, read_partition_table};
 use esp_hal::{
     clock::CpuClock,
+    flash::{Config as FlashConfig, Flash},
     gpio::{Input, InputConfig, Pull},
     timer::timg::TimerGroup,
 };
 use log::info;
+use sequential_storage::{
+    cache::Cache,
+    map::{MapConfig, MapStorage},
+};
 
 extern crate alloc;
 
@@ -64,13 +68,48 @@ async fn main(spawner: Spawner) -> ! {
     let preș_config = InputConfig::default().with_pull(Pull::Up);
     let mut buton_preș = Input::new(pin_preș, preș_config);
 
-    let mut pozitie_scufileasa = read_last_pozitie_from_nvs().unwrap_or_default();
+    // Only the dedicated data partition is handed to the storage library.
+    let mut flash =
+        Flash::new(peripherals.FLASH, FlashConfig::default()).expect("flash initialization failed");
+    let mut table_buffer = [0; PARTITION_TABLE_MAX_LEN];
+    let table =
+        read_partition_table(&mut flash, &mut table_buffer).expect("cannot read partition table");
+    let partition = table
+        .iter()
+        .find(|entry| entry.label_as_str() == "pozitie")
+        .expect("missing pozitie partition: flash with partitions.csv");
+    assert!(
+        partition.raw_type() == 1
+            && partition.raw_subtype() == 0x06
+            && partition.offset() == 0x1f0000
+            && partition.len() == 0x10000,
+        "unexpected pozitie partition; refusing to write"
+    );
+    let region = partition
+        .as_flash_region(&mut flash)
+        .expect("pozitie partition cannot be accessed as plaintext");
+    let mut storage = MapStorage::<u8, _, _>::new(
+        BlockingAsync::new(region),
+        MapConfig::new(0..0x10000),
+        Cache::new_uncached(),
+    );
+    let mut storage_buffer = [0u8; 16];
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0);
 
+    // None means first boot. An I/O error or an invalid value is not first boot.
+    let saved = storage
+        .fetch_item::<u8>(&mut storage_buffer, &0)
+        .await
+        .expect("cannot read saved position");
+    let mut pozitie_scufileasa = match saved {
+        Some(value) => Pozitie::from_stored(value).expect("invalid saved position"),
+        None => Pozitie::default(),
+    };
+    let mut ultima_salvata = saved;
     info!("Embassy initialized!");
 
     // TODO: Spawn some tasks
@@ -90,6 +129,16 @@ async fn main(spawner: Spawner) -> ! {
                 buton_preș.wait_for_rising_edge().await;
                 pozitie_scufileasa.switch()
             }
+        }
+
+        let value = pozitie_scufileasa.to_stored();
+        if ultima_salvata != Some(value) {
+            storage
+                .store_item(&mut storage_buffer, &0, &value)
+                .await
+                .expect("cannot save position");
+            ultima_salvata = Some(value);
+            info!("Pozitie salvata: {:?}", pozitie_scufileasa);
         }
     }
 }

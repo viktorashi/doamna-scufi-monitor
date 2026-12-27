@@ -21,26 +21,23 @@ impl Pozitie {
             *self = Self::InPat;
             log::debug!("Scufileasa e {:#?}", self);
         }
-        // crash-only design
-        save_to_nvs_if_new(self)
     }
-}
 
-fn save_to_nvs_if_new(pozitie: &Pozitie) {
-    let maybe_old_pozitie = read_last_pozitie_from_nvs();
-    //TODO: nu stiu daca chiar are rost asta. poate daca a dat fail scrierea? nu doar supraincarc
-    //read-write cycleurile si mai mult cu treaba asta tho? i could just write, and only read back
-    //on init
-    if let Some(old_pozitie) = maybe_old_pozitie {
-        if *pozitie != old_pozitie {
-            //salveaza
-            unimplemented!()
+    // Explicit encoding: Rust enum layout is not a storage format.
+    pub fn to_stored(&self) -> u8 {
+        match self {
+            Self::InPat => 0,
+            Self::InPicioare => 1,
         }
     }
-}
 
-pub fn read_last_pozitie_from_nvs() -> Option<Pozitie> {
-    unimplemented!()
+    pub fn from_stored(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::InPat),
+            1 => Some(Self::InPicioare),
+            _ => None,
+        }
+    }
 }
 
 // #[esp_hal::handler]
