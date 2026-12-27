@@ -414,6 +414,7 @@ name = "doamna-scufileasa-proiect-esp32"
 version = "0.1.0"
 dependencies = [
  "critical-section",
+ "dotenvy",
  "embassy-embedded-hal",
  "embassy-executor",
  "embassy-net",
@@ -434,7 +435,6 @@ dependencies = [
  "sequential-storage",
  "serde",
  "serde-json-core",
- "smoltcp 0.14.0",
  "static_cell",
 ]
 
@@ -466,6 +466,12 @@ checksum = "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61"
 dependencies = [
  "litrs",
 ]
+
+[[package]]
+name = "dotenvy"
+version = "0.15.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 
 [[package]]
 name = "ecdsa"
@@ -578,7 +584,7 @@ dependencies = [
  "heapless",
  "log",
  "managed",
- "smoltcp 0.13.1",
+ "smoltcp",
 ]
 
 [[package]]
@@ -2114,20 +2120,6 @@ dependencies = [
  "byteorder",
  "cfg-if",
  "heapless",
- "managed",
-]
-
-[[package]]
-name = "smoltcp"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6f8b28ad56c6e35524a37dd492af5d1a47e31e1a4d175cd12f89c075f01980f"
-dependencies = [
- "bitflags",
- "byteorder",
- "cfg-if",
- "heapless",
- "log",
  "managed",
 ]
 

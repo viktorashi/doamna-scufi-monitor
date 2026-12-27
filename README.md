@@ -2,7 +2,7 @@
 
 ## Wi-Fi and notifications
 
-Put the Wi-Fi credentials in the ignored `.env` file as shell assignments:
+Put the Wi-Fi credentials in the ignored `.env` file:
 
 ```sh
 SSID="your-network"
@@ -10,19 +10,12 @@ PASSWORD="your-password"
 NTFY_TOPIC_URL="http://ntfy.sh/your-topic"
 ```
 
-The current station configuration expects a 2.4 GHz WPA2 personal network.
-Load the file into the build environment before running Cargo:
+The build reads `.env` automatically. The station configuration expects a
+2.4 GHz WPA2 personal network.
 
-```sh
-source ~/export-esp.sh
-set -a
-source .env
-set +a
-cargo run
-```
-
-`SSID` and `PASSWORD` are embedded in the resulting firmware. Do not commit the
-`.env` file or share firmware images unless exposing those credentials is OK.
+Values in `.env` take precedence over shell environment variables. They can be
+embedded in the firmware and appear in build artifacts and verbose build logs.
+Do not commit `.env` or share those artifacts unless exposing the values is OK.
 
 Select the notifier in `src/bin/main.rs` by uncommenting one of these lines:
 
@@ -61,11 +54,11 @@ successful POST does not prove that a phone received the notification.
 HTTP has no TLS: the topic and messages are visible and modifiable in transit.
 The public topic URL is not access control. Avoid sensitive information.
 
-Run the host-side outbox and response-parsing tests from the project directory:
+Run the host-side tests from the project directory, without an ESP32 or Wi-Fi
+credentials:
 
 ```sh
-project="$PWD"
-(cd /tmp/opencode && cargo +stable test --manifest-path "$project/tests/host/Cargo.toml" --target-dir /tmp/opencode/scufileasa-host-target)
+cargo host-test
 ```
 
 `partitions.csv` requires a board with at least 2 MiB of flash. Changing the

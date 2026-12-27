@@ -3,13 +3,22 @@ include = ["esp-config.toml"]
 
 [target.xtensa-esp32-none-elf]
 runner = "espflash flash --monitor --chip esp32 --partition-table partitions.csv"
+rustflags = ["-C", "link-arg=-nostartfiles"]
 
 [build]
-rustflags = [
-  "-C", "link-arg=-nostartfiles",
-]
-
 target = "xtensa-esp32-none-elf"
 
 [unstable]
 build-std = ["alloc", "core"]
+
+[alias]
+# This project rebuilds core for ESP32; host tests need a matching host std.
+host-test = [
+  "test",
+  "--manifest-path",
+  "tests/host/Cargo.toml",
+  "--target",
+  "host-tuple",
+  "-Z",
+  "build-std=std",
+]

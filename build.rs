@@ -1,8 +1,51 @@
 fn main() {
     linker_be_nice();
+    load_build_env();
     check_xtensa_linker_available();
     // make sure linkall.x is the last linker script (otherwise might cause problems with flip-link)
     println!("cargo:rustc-link-arg=-Tlinkall.x");
+}
+
+/// Load only firmware configuration from the project-local .env. Values in
+/// the file win over stale shell variables; the environment remains a fallback.
+fn load_build_env() {
+    const KEYS: [&str; 3] = ["SSID", "PASSWORD", "NTFY_TOPIC_URL"];
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env");
+    println!("cargo:rerun-if-changed={}", path.display());
+    for key in KEYS {
+        println!("cargo:rerun-if-env-changed={key}");
+    }
+
+    let mut file_values: [Option<String>; 3] = [None, None, None];
+    match dotenvy::from_path_iter(&path) {
+        Ok(entries) => {
+            for entry in entries {
+                // dotenvy errors can contain the original line, including secrets.
+                let (key, value) = entry.unwrap_or_else(|_| panic!("Invalid .env syntax"));
+                if let Some(index) = KEYS.iter().position(|candidate| *candidate == key) {
+                    file_values[index] = Some(value);
+                }
+            }
+        }
+        Err(error) if error.not_found() => {}
+        Err(_) => panic!("Could not read the project .env file"),
+    }
+
+    for (key, file_value) in KEYS.into_iter().zip(file_values) {
+        let value = match file_value {
+            Some(value) => Some(value),
+            None => match std::env::var(key) {
+                Ok(value) => Some(value),
+                Err(std::env::VarError::NotPresent) => None,
+                Err(std::env::VarError::NotUnicode(_)) => panic!("{key} must be UTF-8"),
+            },
+        };
+        if let Some(value) = value {
+            // Cargo's build-script protocol is line-oriented.
+            assert!(!value.contains(['\n', '\r']), "{key} must be a single line");
+            println!("cargo:rustc-env={key}={value}");
+        }
+    }
 }
 
 #[cfg(unix)]

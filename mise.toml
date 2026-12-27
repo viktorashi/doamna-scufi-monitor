@@ -1,3 +1,7 @@
 [settings]
 disable_tools = ["rust"]
 idiomatic_version_file_enable_tools = ["node", "python"]
+
+[env]
+# espup generates this file; mise loads it when entering the project.
+_.source = "~/export-esp.sh"
