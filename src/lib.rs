@@ -1,5 +1,8 @@
 #![no_std]
 
+mod pres;
+pub use pres::Pres;
+
 use embassy_embedded_hal::adapter::BlockingAsync;
 use esp_bootloader_esp_idf::partitions::{
     FlashRegion, PARTITION_TABLE_MAX_LEN, PartitionEntry, read_partition_table,
@@ -80,16 +83,38 @@ impl<'d> PozitieStorage<'d> {
     }
 }
 
-pub struct PozitionatorScufileasa<'d> {
-    pozitie: Pozitie,
-    storage: PozitieStorage<'d>,
+pub trait Notifier {
+    fn in_pat(&mut self);
+    fn in_picioare(&mut self);
 }
 
-impl<'d> PozitionatorScufileasa<'d> {
-    pub async fn new(peripheral: FLASH<'d>) -> Self {
+pub struct DebugNotifier;
+
+impl Notifier for DebugNotifier {
+    fn in_pat(&mut self) {
+        log::debug!("Scufileasa e in pat");
+    }
+
+    fn in_picioare(&mut self) {
+        log::error!("BAA VEZI s-a ridicat Scufileasa in picioare");
+    }
+}
+
+pub struct PozitionatorScufileasa<'d, N: Notifier> {
+    pozitie: Pozitie,
+    storage: PozitieStorage<'d>,
+    notifier: N,
+}
+
+impl<'d, N: Notifier> PozitionatorScufileasa<'d, N> {
+    pub async fn new(peripheral: FLASH<'d>, notifier: N) -> Self {
         let mut storage = PozitieStorage::new(peripheral);
         let pozitie = storage.read_last_pozitie().await.unwrap_or_default();
-        Self { pozitie, storage }
+        Self {
+            pozitie,
+            storage,
+            notifier,
+        }
     }
 
     pub fn pozitie(&self) -> Pozitie {
@@ -99,11 +124,11 @@ impl<'d> PozitionatorScufileasa<'d> {
     pub async fn switch(&mut self) {
         let urmatoarea = match self.pozitie {
             Pozitie::InPat => {
-                log::error!("BAA VEZI s-a ridicat Scufileasa in picioare");
+                self.notifier.in_picioare();
                 Pozitie::InPicioare
             }
             Pozitie::InPicioare => {
-                log::debug!("Scufileasa e {:#?}", self.pozitie);
+                self.notifier.in_pat();
                 Pozitie::InPat
             }
         };

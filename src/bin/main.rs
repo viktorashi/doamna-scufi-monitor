@@ -13,6 +13,7 @@
 
 use doamna_scufileasa_proiect_esp32::*;
 use embassy_executor::Spawner;
+use embassy_time::Duration;
 use esp_backtrace as _;
 use esp_hal::{
     clock::CpuClock,
@@ -59,7 +60,9 @@ async fn main(spawner: Spawner) -> ! {
 
     let pin_preș = peripherals.GPIO3;
     let preș_config = InputConfig::default().with_pull(Pull::Up);
-    let mut buton_preș = Input::new(pin_preș, preș_config);
+    let buton_preș = Input::new(pin_preș, preș_config);
+    let holup_ms = 30;
+    let mut preș = Pres::new(buton_preș, Duration::from_millis(holup_ms));
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
 
@@ -67,15 +70,11 @@ async fn main(spawner: Spawner) -> ! {
     esp_rtos::start(timg0.timer0);
     info!("Embassy initialized!");
 
-    let mut scufileasa = PozitionatorScufileasa::new(peripherals.FLASH).await;
-
-    // TODO: Spawn some tasks
-    let _ = spawner;
+    let mut scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, DebugNotifier).await;
 
     loop {
-        buton_preș.wait_for_rising_edge().await;
+        preș.wait_closed().await;
 
-        //TODO: trebuie facuta logica de debounce si ce se intampla cand se porneste prima data?
         match scufileasa.pozitie() {
             Pozitie::InPat => {
                 // as soon as she steps down
@@ -83,7 +82,7 @@ async fn main(spawner: Spawner) -> ! {
             }
             Pozitie::InPicioare => {
                 // pana se ridica inapoi sus in pat
-                buton_preș.wait_for_rising_edge().await;
+                preș.wait_open().await;
                 scufileasa.switch().await
             }
         }
