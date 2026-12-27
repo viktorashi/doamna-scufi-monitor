@@ -26,7 +26,6 @@ type PozitieMap<'a, 'd> =
 pub struct PozitieStorage<'d> {
     flash: Flash<'d, Blocking>,
     partition: PartitionEntry,
-    ultima_salvata: Option<Pozitie>,
 }
 
 impl<'d> PozitieStorage<'d> {
@@ -47,11 +46,7 @@ impl<'d> PozitieStorage<'d> {
                 && partition.len() == PARTITION_SIZE,
             "unexpected pozitie partition; refusing to write"
         );
-        Self {
-            flash,
-            partition,
-            ultima_salvata: None,
-        }
+        Self { flash, partition }
     }
 
     // The map borrows flash, so create it for the duration of each operation.
@@ -76,21 +71,16 @@ impl<'d> PozitieStorage<'d> {
             .fetch_item::<Pozitie>(&mut buffer, &POZITIE_KEY)
             .await
             .expect("cannot read saved position");
-        self.ultima_salvata = saved;
         saved
     }
 
     /// Write only if the position differs from the last successful read/write.
-    pub async fn save_to_flash_if_new(&mut self, pozitie: &Pozitie) {
-        if self.ultima_salvata.as_ref() == Some(pozitie) {
-            return;
-        }
+    pub async fn save_to_flash(&mut self, pozitie: &Pozitie) {
         let mut buffer = [0u8; 16];
         self.map()
             .store_item(&mut buffer, &POZITIE_KEY, pozitie)
             .await
             .expect("cannot save position");
-        self.ultima_salvata = Some(*pozitie);
         log::info!("Pozitie salvata: {:?}", pozitie);
     }
 }
