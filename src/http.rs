@@ -1,4 +1,4 @@
-//! Small, plain-HTTP client over the Embassy network stack (no TLS).
+//! Am pus pe HTTP normal (over the Embassy network stack) deocamdata intentionat ca sa nu mai umple stackul de TLS
 
 use embassy_net::{
     Stack,
