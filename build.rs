@@ -50,6 +50,8 @@ fn load_build_env() {
 
 #[cfg(unix)]
 fn check_xtensa_linker_available() {
+    use std::path::Path;
+
     println!("cargo:rerun-if-env-changed=PATH");
 
     let target = std::env::var("TARGET").unwrap_or_default();
@@ -68,9 +70,11 @@ fn check_xtensa_linker_available() {
         Err(error) => error,
     };
 
-    let export_file = std::env::var("HOME")
-        .map(|home| format!("{home}/export-esp.sh"))
-        .unwrap_or_else(|_| "$HOME/export-esp.sh".to_string());
+    let thisfile = file!();
+    let export_file = format!("{thisfile}/export-esp.sh");
+    if !Path::new(&export_file).exists() {
+        panic!("Ar trebui sa fie export-esp.sh langa fisieru asta!")
+    }
 
     panic!(
         "Xtensa linker `{linker}` was not found in PATH or could not be executed: {error}.\n\n\
