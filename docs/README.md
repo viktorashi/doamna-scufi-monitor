@@ -3,6 +3,8 @@
 Firmware pt ESP32.
 Alerte trimise pe `ntfy.sh`
 
+Date tehnice: `./docs-links.txt`
+
 ## Conectare Wi-fi pentru notificări
 
 copieaza `.env.example` in `.env` si da-i fill in cu ce trebe
