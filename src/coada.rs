@@ -15,10 +15,18 @@ impl Notifier for Coada {
     async fn notify(&self, eveniment: Eveniment) {
         log::info!("Eveniment in coada: {eveniment:?}");
         if eveniment.intrerupe() {
-            URGENTE.send(eveniment).await;
+            pune(&URGENTE, eveniment);
         } else {
-            NORMALE.send(eveniment).await;
+            pune(&NORMALE, eveniment);
         }
+    }
+}
+
+// Never wait for room: a long outage must not stall the buttons, so the oldest
+// event makes way.
+fn pune<const N: usize>(canal: &Canal<N>, eveniment: Eveniment) {
+    while canal.try_send(eveniment).is_err() {
+        let _ = canal.try_receive();
     }
 }
 

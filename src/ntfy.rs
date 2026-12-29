@@ -99,19 +99,21 @@ impl NtfyConfig {
 }
 
 pub struct NtfyNotifier {
+    stack: Stack<'static>,
     client: http::Client<'static>,
     topic_url: &'static str,
 }
 
 impl NtfyNotifier {
     /// Starts Wi-Fi after the application has started the RTOS.
-    pub async fn start(wifi: WIFI<'static>, spawner: Spawner, config: NtfyConfig) -> Self {
+    pub fn start(wifi: WIFI<'static>, spawner: Spawner, config: NtfyConfig) -> Self {
         WIFI_HEAP_INITIALIZED.init(());
         // The radio needs additional heap; register this region only once.
         esp_alloc::heap_allocator!(size: WIFI_HEAP_SIZE);
-        let stack = network::start(wifi, spawner, config.ssid, config.password).await;
-        probe_topic(stack, config.topic_url).await;
+        let stack = network::start(wifi, spawner, config.ssid, config.password);
+        spawner.spawn(probe_topic(stack, config.topic_url).expect("probe task already running"));
         Self {
+            stack,
             client: http::Client::new(stack),
             topic_url: config.topic_url,
         }
@@ -128,6 +130,7 @@ impl Notifier for NtfyNotifier {
         let notification = Notification::new(eveniment.mesaj(), priority);
         let mut retry_seconds = INITIAL_RETRY_SECONDS;
         loop {
+            self.stack.wait_config_up().await;
             match self
                 .client
                 .post(
@@ -160,7 +163,9 @@ impl Notifier for NtfyNotifier {
 
 /// `/auth` checks read access without publishing. It cannot prove write access
 /// or that a subscriber exists; ntfy creates topics on first use.
-async fn probe_topic(stack: Stack<'static>, topic_url: &str) {
+#[embassy_executor::task]
+async fn probe_topic(stack: Stack<'static>, topic_url: &'static str) {
+    stack.wait_config_up().await;
     let mut url = String::<{ ntfy_sdk_core::AUTH_URL_CAPACITY }>::new();
     // NtfyConfig validates the length, so appending /auth always fits.
     url.push_str(topic_url).expect("validated topic URL");
@@ -180,12 +185,9 @@ async fn probe_topic(stack: Stack<'static>, topic_url: &str) {
             log::info!("ntfy topic read-access probe succeeded");
             return;
         }
-        if attempt == PROBE_ATTEMPTS {
-            panic!(
-                "ntfy topic access probe failed after {} attempts",
-                PROBE_ATTEMPTS
-            );
+        if attempt < PROBE_ATTEMPTS {
+            Timer::after(PROBE_RETRY_INTERVAL).await;
         }
-        Timer::after(PROBE_RETRY_INTERVAL).await;
     }
+    log::error!("ntfy topic access probe failed after {PROBE_ATTEMPTS} attempts");
 }

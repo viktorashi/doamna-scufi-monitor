@@ -81,14 +81,15 @@ async fn main(spawner: Spawner) -> ! {
     log::info!("Embassy initialized!");
 
     // Choose one notifier here. ntfy_config! requires the variables at build time.
-    let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!()).await;
+    let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!());
     // let notifier = DebugNotifier;
     let _ = spawner; // unused with DebugNotifier
 
     if let Some(raport) = ia_raport() {
         DebugRaportorCrash.trimite(&raport).await;
     }
-    // Wi-Fi and ntfy work at this point, so this image can fetch its replacement.
+    // Booting this far is enough: waiting for Wi-Fi would roll back a good update
+    // whenever the router is down.
     let mut flash = peripherals.FLASH;
     confirma_firmware(flash.reborrow());
 
