@@ -21,3 +21,18 @@ Am nu merge `cargo test` normal fiindca asta ar incearca sa dea build la teste c
 `partitions.csv` requires a board with at least 2 MiB of flash. Changing the
 partition layout on an existing board can invalidate stored data; back it up
 before flashing a different layout.
+
+### Boardul in sine
+
+```bash
+espflash board-info
+[2026-12-29T00:44:16Z INFO ] Serial port: '/dev/ttyUSB0'
+[2026-12-29T00:44:16Z INFO ] Connecting...
+[2026-12-29T00:44:22Z INFO ] Using flash stub
+Chip type:         esp32 (revision v3.1)
+Crystal frequency: 40 MHz
+Flash size:        4MB
+Features:          WiFi, BT, Dual Core, 240MHz, VRef calibration in efuse, Coding Scheme None
+MAC address:       xx:xx:xx:xx:xx:xx
+Security features: None
+```

@@ -7,3 +7,6 @@ https://documentation.espressif.com/esp32_technical_reference_manual_en.pdf
 https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32/index.html
 
 https://docs.espressif.com/projects/esp-chip-errata/en/latest/esp32/index.html
+https://randomnerdtutorials.com/esp32-pinout-reference-gpios/
+
+ENable stanga, boot dreapta. Boot buton de testare
