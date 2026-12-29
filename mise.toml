@@ -17,3 +17,14 @@ _.source = "./export-esp.sh"
 [tasks.setup-esp]
 description = "Install the custom `esp` Rust toolchain and Xtensa tools via espup"
 run = "espup install --targets esp32 --export-file /dev/null"
+
+[tasks.attach-esp]
+run = "espflash monitor --no-reset"
+
+[tasks.windows-list-usb]
+run = 'powershell.exe usbipd list'
+
+[tasks.wsl-attach-usb]
+usage = 'arg "<busid>" help="USB bus ID to attach (e.g. 1-2)"'
+run = 'powershell.exe usbipd attach --wsl --busid ${usage_busid?}'
+
