@@ -72,12 +72,12 @@ impl NtfyConfig {
             }
             if i == scheme.len()
                 || i + 1 >= bytes.len()
-                || bytes.len() > ntfy_sdk::MAX_TOPIC_URL_LEN
+                || bytes.len() > ntfy_sdk_core::MAX_TOPIC_URL_LEN
             {
                 return false;
             }
             i += 1;
-            if bytes.len() - i > ntfy_sdk::MAX_TOPIC_LEN {
+            if bytes.len() - i > ntfy_sdk_core::MAX_TOPIC_LEN {
                 return false;
             }
             while i < bytes.len() {
@@ -180,10 +180,10 @@ async fn send_notifications(stack: Stack<'static>, topic_url: &'static str) -> !
 /// `/auth` checks read access without publishing. It cannot prove write access
 /// or that a subscriber exists; ntfy creates topics on first use.
 async fn probe_topic(stack: Stack<'static>, topic_url: &str) {
-    let mut url = String::<{ ntfy_sdk::AUTH_URL_CAPACITY }>::new();
+    let mut url = String::<{ ntfy_sdk_core::AUTH_URL_CAPACITY }>::new();
     // NtfyConfig validates the length, so appending /auth always fits.
     url.push_str(topic_url).expect("validated topic URL");
-    url.push_str(ntfy_sdk::AUTH_PATH)
+    url.push_str(ntfy_sdk_core::AUTH_PATH)
         .expect("validated topic URL");
     let client = http::Client::new(stack);
     for attempt in 1..=PROBE_ATTEMPTS {

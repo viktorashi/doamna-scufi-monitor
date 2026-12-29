@@ -9,6 +9,7 @@ mod network;
 mod ntfy;
 mod ntfy_probe;
 pub mod ntfy_sdk_core;
+pub mod ntfy_sdk;
 mod retry_after;
 pub use ntfy::{NtfyConfig, NtfyNotifier};
 
@@ -119,11 +120,11 @@ impl Notifier for DebugNotifier {
 pub struct PozitionatorScufileasa<'d, N: Notifier> {
     pozitie: Pozitie,
     storage: PozitieStorage<'d>,
-    notifier: N,
+    notifier: &'d mut N,
 }
 
 impl<'d, N: Notifier> PozitionatorScufileasa<'d, N> {
-    pub async fn new(peripheral: FLASH<'d>, notifier: N) -> Self {
+    pub async fn new(peripheral: FLASH<'d>, notifier: &'d mut N) -> Self {
         let mut storage = PozitieStorage::new(peripheral);
         let pozitie = storage.read_last_pozitie().await.unwrap_or_default();
         Self {
