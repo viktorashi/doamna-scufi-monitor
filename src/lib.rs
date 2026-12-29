@@ -73,7 +73,10 @@ impl<'d> PozitieStorage<'d> {
             .fetch_item::<Pozitie>(&mut buffer, &POZITIE_KEY)
             .await
         {
-            Ok(pozitie) => pozitie,
+            Ok(pozitie) => {
+                log::debug!("Poziția precedentă: {pozitie:?}");
+                pozitie
+            }
             Err(err) => {
                 log::warn!("Cannot read saved position ({err:?}); erasing nvs partition");
                 self.map()
@@ -173,8 +176,8 @@ impl Pozitie {
     pub const fn mesaj(self) -> &'static str {
         match self {
             Self::Liber => "Presul e liber",
-            Self::PusaPePres => "Scufileasa a pus picioarele pe pres",
-            Self::PusaPePresMaiMult => "BAA VEZI sta Scufileasa pe pres de peste 1 min",
+            Self::PusaPePres => "Doamna Scufi a pus picioarele pe preș",
+            Self::PusaPePresMaiMult => "BĂĂ VEZI stă Doamna Scufi pe preș de ceva timpp",
         }
     }
 
