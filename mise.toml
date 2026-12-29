@@ -17,6 +17,7 @@ rust-analyzer = "2026-12-21"
 "github:esp-rs/espflash" = "4.7.0"
 "github:esp-rs/espup" = "0.19.0"
 gh = "2.108.0"
+sentry-cli = "3.8.4"
 
 [env]
 # Instead of a rust-toolchain.toml: mise sets this variable itself, which would

@@ -194,3 +194,49 @@ checksum = "sha256:7017954a289487bf62a7d72a95f122ad70278a24bbbb8914b30492bb73ab7
 checksum_source = "mise-versions"
 url = "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-21/rust-analyzer-x86_64-pc-windows-msvc.zip"
 url_api = "https://api.github.com/repos/rust-lang/rust-analyzer/releases/assets/914580481"
+
+[[tools.sentry-cli]]
+version = "3.8.4"
+backend = "aqua:getsentry/sentry-cli"
+specifiers = ["latest"]
+
+[tools.sentry-cli."platforms.linux-arm64"]
+checksum = "sha256:9a0f5ac9a5366e7d96ba96c5bcc9af77d5680f54ebda6cf97cf130947de4e10b"
+checksum_source = "mise-versions"
+url = "https://github.com/getsentry/sentry-cli/releases/download/3.8.4/sentry-cli-Linux-aarch64"
+url_api = "https://api.github.com/repos/getsentry/sentry-cli/releases/assets/847534866"
+
+[tools.sentry-cli."platforms.linux-arm64-musl"]
+checksum = "sha256:9a0f5ac9a5366e7d96ba96c5bcc9af77d5680f54ebda6cf97cf130947de4e10b"
+checksum_source = "mise-versions"
+url = "https://github.com/getsentry/sentry-cli/releases/download/3.8.4/sentry-cli-Linux-aarch64"
+url_api = "https://api.github.com/repos/getsentry/sentry-cli/releases/assets/847534866"
+
+[tools.sentry-cli."platforms.linux-x64"]
+checksum = "sha256:a5adb21837465fad4ac0b12648d2f8b82456cd55f2a80c293f6a342ee8b51374"
+url = "https://github.com/getsentry/sentry-cli/releases/download/3.8.4/sentry-cli-Linux-x86_64"
+url_api = "https://api.github.com/repos/getsentry/sentry-cli/releases/assets/847534875"
+
+[tools.sentry-cli."platforms.linux-x64-musl"]
+checksum = "sha256:a5adb21837465fad4ac0b12648d2f8b82456cd55f2a80c293f6a342ee8b51374"
+checksum_source = "mise-versions"
+url = "https://github.com/getsentry/sentry-cli/releases/download/3.8.4/sentry-cli-Linux-x86_64"
+url_api = "https://api.github.com/repos/getsentry/sentry-cli/releases/assets/847534875"
+
+[tools.sentry-cli."platforms.macos-arm64"]
+checksum = "sha256:fb14923cff95ee5192459e56169b1278bcea575817702b549d3f9c34c25e09f4"
+checksum_source = "mise-versions"
+url = "https://github.com/getsentry/sentry-cli/releases/download/3.8.4/sentry-cli-Darwin-arm64"
+url_api = "https://api.github.com/repos/getsentry/sentry-cli/releases/assets/847534867"
+
+[tools.sentry-cli."platforms.macos-x64"]
+checksum = "sha256:11689b71943f38ea669d53b539a6ce863eff21605e52243deca164893c04ed75"
+checksum_source = "mise-versions"
+url = "https://github.com/getsentry/sentry-cli/releases/download/3.8.4/sentry-cli-Darwin-x86_64"
+url_api = "https://api.github.com/repos/getsentry/sentry-cli/releases/assets/847534870"
+
+[tools.sentry-cli."platforms.windows-x64"]
+checksum = "sha256:62b1b0a551cdc2d44f02f51c29811e6e00e38978b862a6e050cf3a025fddee73"
+checksum_source = "mise-versions"
+url = "https://github.com/getsentry/sentry-cli/releases/download/3.8.4/sentry-cli-Windows-x86_64.exe"
+url_api = "https://api.github.com/repos/getsentry/sentry-cli/releases/assets/847534872"
