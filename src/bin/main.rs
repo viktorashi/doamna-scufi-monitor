@@ -21,7 +21,6 @@ use esp_hal::{
     gpio::{Input, InputConfig, Pull},
     timer::timg::TimerGroup,
 };
-use log;
 
 extern crate alloc;
 
