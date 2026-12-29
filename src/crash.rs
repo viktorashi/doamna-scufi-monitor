@@ -9,7 +9,7 @@ use esp_hal::{rtc_cntl::SocResetReason, system::reset_reason};
 use heapless::{String, Vec};
 use portable_atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
 
-use crate::VERSIUNE;
+use crate::{VERSIUNE, sentry::IdDepanare};
 
 const CAPACITATE: usize = 512;
 
@@ -62,12 +62,21 @@ pub fn salveaza_si_reporneste(info: &PanicInfo) -> ! {
     LUNGIME.store(0, Relaxed);
     // Which firmware crashed: after a rollback another one reads the report.
     // The backtrace next: an exception message alone can fill the buffer.
-    let _ = write!(Scriitor, "fw {VERSIUNE} backtrace:");
+    // The image id too, so the addresses are decoded against the right build.
+    let _ = write!(Scriitor, "fw {VERSIUNE} img {} backtrace:", id_depanare());
     for frame in Backtrace::capture().frames() {
         let _ = write!(Scriitor, " {:#x}", frame.program_counter());
     }
     let _ = write!(Scriitor, "\n{info}");
     esp_hal::system::software_reset()
+}
+
+fn id_depanare() -> IdDepanare {
+    // Start of `.text`, mapped from flash. It only allows whole, aligned words.
+    const COD: *const u32 = 0x400d_0020 as *const u32;
+    // SAFETY: the running code is mapped there and is far longer than 4 KiB.
+    let cuvinte = (0..1024).map(|i| unsafe { COD.add(i).read_volatile() });
+    IdDepanare::din_cod(cuvinte.flat_map(u32::to_le_bytes))
 }
 
 /// A watchdawg that could not run its interrupt resets without a panic, so write

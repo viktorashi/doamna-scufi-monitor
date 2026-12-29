@@ -83,6 +83,13 @@ mod tests {
     }
 
     #[test]
+    fn the_debug_id_matches_sentry_cli() {
+        // One byte per position of the 16 byte fold, so the UUID byte order shows.
+        let id = super::sentry::IdDepanare::din_cod(0..16);
+        assert_eq!(id.to_string(), "03020100-0504-0706-0809-0a0b0c0d0e0f");
+    }
+
+    #[test]
     fn sentry_envelopes_are_valid_json_with_the_crashed_version() {
         use super::sentry::{Context, Dsn, crash, eroare, puls};
         let dsn = Dsn::parse("https://cheie@o1.ingest.example/42").unwrap();
@@ -101,9 +108,10 @@ mod tests {
         assert_eq!(linii(&plic)[2]["message"]["formatted"], "ghilimele \" si \\ si \t");
 
         plic.clear();
-        crash(&mut plic, "1", &context, "fw 7 backtrace: 0x2 0x1\npanicked", "a\nb").unwrap();
+        crash(&mut plic, "1", &context, "fw 7 img abc backtrace: 0x2 0x1\npanicked", "a\nb").unwrap();
         let eveniment = &linii(&plic)[2];
         assert_eq!(eveniment["release"], "fw@7");
+        assert_eq!(eveniment["debug_meta"]["images"][0]["debug_id"], "abc");
         let exceptie = &eveniment["exception"]["values"][0];
         assert_eq!(exceptie["value"], "panicked");
         assert_eq!(exceptie["stacktrace"]["frames"][0]["instruction_addr"], "0x1");
