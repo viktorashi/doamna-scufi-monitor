@@ -2,12 +2,13 @@
 
 mod pres;
 pub use pres::Pres;
+mod buton_sos;
+pub use buton_sos::ButonSOS;
 mod http;
 mod network;
 mod ntfy;
 mod ntfy_probe;
-pub mod ntfy_sdk;
-mod outbox;
+pub mod ntfy_sdk_core;
 mod retry_after;
 pub use ntfy::{NtfyConfig, NtfyNotifier};
 
@@ -99,17 +100,18 @@ impl<'d> PozitieStorage<'d> {
 }
 
 pub trait Notifier {
-    fn notify(&mut self, pozitie: Pozitie) -> impl core::future::Future<Output = ()>;
+    fn notify(&mut self, eveniment: Eveniment) -> impl core::future::Future<Output = ()>;
 }
 
+#[derive(Clone, Copy)]
 pub struct DebugNotifier;
 
 impl Notifier for DebugNotifier {
-    async fn notify(&mut self, pozitie: Pozitie) {
-        match pozitie.severitate() {
-            Severitate::Info => log::debug!("{}", pozitie.mesaj()),
-            Severitate::Atentie => log::warn!("{}", pozitie.mesaj()),
-            Severitate::Urgent => log::error!("{}", pozitie.mesaj()),
+    async fn notify(&mut self, eveniment: Eveniment) {
+        match eveniment.severitate() {
+            Severitate::Info => log::debug!("{}", eveniment.mesaj()),
+            Severitate::Atentie => log::warn!("{}", eveniment.mesaj()),
+            Severitate::Urgent => log::error!("{}", eveniment.mesaj()),
         }
     }
 }
@@ -139,7 +141,7 @@ impl<'d, N: Notifier> PozitionatorScufileasa<'d, N> {
         if self.pozitie == new_position {
             return;
         }
-        self.notifier.notify(new_position).await;
+        self.notifier.notify(Eveniment::Pozitie(new_position)).await;
         self.pozitie = new_position;
         self.storage.save_to_flash(new_position).await;
     }
@@ -150,6 +152,33 @@ pub enum Severitate {
     Info,
     Atentie,
     Urgent,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Eveniment {
+    Pozitie(Pozitie),
+    Sos,
+}
+
+impl Eveniment {
+    pub const fn mesaj(self) -> &'static str {
+        match self {
+            Self::Pozitie(Pozitie::Liber) => "Presul e liber",
+            Self::Pozitie(Pozitie::PusaPePres) => "Doamna Scufi a pus picioarele pe preș",
+            Self::Pozitie(Pozitie::PusaPePresMaiMult) => {
+                "BĂĂ VEZI stă Doamna Scufi pe preș de ceva timpp"
+            }
+            Self::Sos => "SOS! Doamna Scufi a apasat butonul de urgenta",
+        }
+    }
+
+    pub const fn severitate(self) -> Severitate {
+        match self {
+            Self::Pozitie(Pozitie::Liber) => Severitate::Info,
+            Self::Pozitie(Pozitie::PusaPePres) => Severitate::Atentie,
+            Self::Pozitie(Pozitie::PusaPePresMaiMult) | Self::Sos => Severitate::Urgent,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -173,22 +202,6 @@ impl<'a> Value<'a> for Pozitie {
 }
 
 impl Pozitie {
-    pub const fn mesaj(self) -> &'static str {
-        match self {
-            Self::Liber => "Presul e liber",
-            Self::PusaPePres => "Doamna Scufi a pus picioarele pe preș",
-            Self::PusaPePresMaiMult => "BĂĂ VEZI stă Doamna Scufi pe preș de ceva timpp",
-        }
-    }
-
-    pub const fn severitate(self) -> Severitate {
-        match self {
-            Self::Liber => Severitate::Info,
-            Self::PusaPePres => Severitate::Atentie,
-            Self::PusaPePresMaiMult => Severitate::Urgent,
-        }
-    }
-
     pub const fn to_stored(self) -> u8 {
         match self {
             Self::Liber => 0,

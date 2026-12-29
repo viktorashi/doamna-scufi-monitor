@@ -13,6 +13,7 @@
 
 use doamna_scufileasa_proiect_esp32::*;
 use embassy_executor::Spawner;
+use embassy_futures::join::join;
 use embassy_time::{Duration, with_timeout};
 use esp_backtrace as _;
 use esp_hal::{
@@ -20,7 +21,7 @@ use esp_hal::{
     gpio::{Input, InputConfig, Pull},
     timer::timg::TimerGroup,
 };
-use log::info;
+use log;
 
 extern crate alloc;
 
@@ -62,43 +63,54 @@ async fn main(spawner: Spawner) -> ! {
     // schimba cu unde o sa fie presul efectiv, asta e doar buton de test
     // alea reale sunt cam (ex. GPIO4, GPIO18, GPIO21, GPIO27)
     let pin_pres = peripherals.GPIO0;
-    let pres_config = InputConfig::default().with_pull(Pull::Up);
-    let buton_pres = Input::new(pin_pres, pres_config);
+    let pin_buton_sos = peripherals.GPIO18;
+
+    let butoane_config = InputConfig::default().with_pull(Pull::Up);
+
+    let buton_pres = Input::new(pin_pres, butoane_config);
+    let buton_sos = Input::new(pin_buton_sos, butoane_config);
+
     let mut presul = Pres::new(buton_pres);
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0);
-    info!("Embassy initialized!");
+    log::info!("Embassy initialized!");
 
     // Choose one notifier here. ntfy_config! requires the variables at build time.
-    let _ = spawner; // DebugNotifier does not spawn tasks.
-    // let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!()).await;
-    let notifier = DebugNotifier;
-    let mut scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, notifier).await;
-    let timp_prea_mult_pe_pres_sec = 60;
+    let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!()).await;
+    // let notifier = DebugNotifier;
+    let _ = spawner; // unused with DebugNotifier
 
-    loop {
-        match scufileasa.pozitie() {
-            Pozitie::Liber => {
-                presul.wait_closed().await;
-                scufileasa.set_position(Pozitie::PusaPePres).await;
-            }
-            Pozitie::PusaPePres => {
-                match with_timeout(
-                    Duration::from_secs(timp_prea_mult_pe_pres_sec),
-                    presul.wait_open(),
-                )
-                .await
-                {
-                    Ok(()) => scufileasa.set_position(Pozitie::Liber).await,
-                    Err(_) => scufileasa.set_position(Pozitie::PusaPePresMaiMult).await,
+    let mut scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, notifier).await;
+    let mut butonul_sos = ButonSOS::new(buton_sos, notifier);
+
+    let timp_prea_mult_pe_pres_sec = 5;
+    let bucla_pres = async {
+        loop {
+            match scufileasa.pozitie() {
+                Pozitie::Liber => {
+                    presul.wait_closed().await;
+                    scufileasa.set_position(Pozitie::PusaPePres).await;
+                }
+                Pozitie::PusaPePres => {
+                    match with_timeout(
+                        Duration::from_secs(timp_prea_mult_pe_pres_sec),
+                        presul.wait_open(),
+                    )
+                    .await
+                    {
+                        Ok(()) => scufileasa.set_position(Pozitie::Liber).await,
+                        Err(_) => scufileasa.set_position(Pozitie::PusaPePresMaiMult).await,
+                    }
+                }
+                Pozitie::PusaPePresMaiMult => {
+                    presul.wait_open().await;
+                    scufileasa.set_position(Pozitie::Liber).await;
                 }
             }
-            Pozitie::PusaPePresMaiMult => {
-                presul.wait_open().await;
-                scufileasa.set_position(Pozitie::Liber).await;
-            }
         }
-    }
+    };
+
+    join(bucla_pres, butonul_sos.run()).await.0
 }

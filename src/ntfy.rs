@@ -2,15 +2,15 @@
 
 use embassy_executor::Spawner;
 use embassy_net::Stack;
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
 use embassy_time::{Duration, Timer};
 use esp_hal::peripherals::WIFI;
 use heapless::String;
 use static_cell::StaticCell;
 
 use crate::{
-    DebugNotifier, Notifier, Pozitie, Severitate, http, network, ntfy_probe,
-    ntfy_sdk::{self, Notification, Priority},
-    outbox::Outbox,
+    DebugNotifier, Eveniment, Notifier, Severitate, http, network, ntfy_probe,
+    ntfy_sdk_core::{self, Notification, Priority},
 };
 
 const QUEUE_CAPACITY: usize = 8;
@@ -20,7 +20,8 @@ const MAX_RETRY_SECONDS: u64 = 60;
 const PROBE_ATTEMPTS: u8 = 3;
 const PROBE_RETRY_INTERVAL: Duration = Duration::from_secs(3);
 
-static NOTIFICATIONS: Outbox<Notification<'static>, QUEUE_CAPACITY> = Outbox::new();
+static NOTIFICATIONS: Channel<CriticalSectionRawMutex, Notification<'static>, QUEUE_CAPACITY> =
+    Channel::new();
 static WIFI_HEAP_INITIALIZED: StaticCell<()> = StaticCell::new();
 
 /// Read and validate the ntfy configuration only where this macro is used.
@@ -105,9 +106,8 @@ impl NtfyConfig {
     }
 }
 
-pub struct NtfyNotifier {
-    flush_id: u64,
-}
+#[derive(Clone, Copy)]
+pub struct NtfyNotifier;
 
 impl NtfyNotifier {
     /// Starts Wi-Fi and the sender after the application has started the RTOS.
@@ -119,25 +119,25 @@ impl NtfyNotifier {
         probe_topic(stack, config.topic_url).await;
         spawner
             .spawn(send_notifications(stack, config.topic_url).expect("ntfy task already running"));
-        Self { flush_id: 0 }
+        Self
     }
 
-    async fn enqueue(&mut self, message: &'static str, priority: Priority) {
+    async fn enqueue(self, message: &'static str, priority: Priority) {
         NOTIFICATIONS
-            .push(Notification::new(message, priority), &mut self.flush_id)
+            .send(Notification::new(message, priority))
             .await;
     }
 }
 
 impl Notifier for NtfyNotifier {
-    async fn notify(&mut self, pozitie: Pozitie) {
-        DebugNotifier.notify(pozitie).await;
-        let priority = match pozitie.severitate() {
+    async fn notify(&mut self, eveniment: Eveniment) {
+        DebugNotifier.notify(eveniment).await;
+        let priority = match eveniment.severitate() {
             Severitate::Info => Priority::Min,
             Severitate::Atentie => Priority::High,
             Severitate::Urgent => Priority::Max,
         };
-        self.enqueue(pozitie.mesaj(), priority).await;
+        self.enqueue(eveniment.mesaj(), priority).await;
     }
 }
 
@@ -145,7 +145,7 @@ impl Notifier for NtfyNotifier {
 async fn send_notifications(stack: Stack<'static>, topic_url: &'static str) -> ! {
     let client = http::Client::new(stack);
     loop {
-        let notification = NOTIFICATIONS.next().await;
+        let notification = NOTIFICATIONS.receive().await;
         let mut retry_seconds = INITIAL_RETRY_SECONDS;
         loop {
             match client
