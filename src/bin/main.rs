@@ -13,7 +13,7 @@
 
 use doamna_scufileasa_proiect_esp32::*;
 use embassy_executor::Spawner;
-use embassy_futures::join::join3;
+use embassy_futures::join::join5;
 use embassy_time::Duration;
 use esp_hal::{
     clock::CpuClock,
@@ -41,6 +41,9 @@ async fn main(spawner: Spawner) -> ! {
     // The box runs on mains but stays warm: the slowest clock is plenty here.
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::_80MHz);
     let peripherals = esp_hal::init(config);
+
+    let caini = da_drumu_la_caini(peripherals.RTC_TIMER, peripherals.TIMG1);
+    noteaza_resetarea();
 
     // Keep the logger active in release too so panics still reach serial.
     // `release_max_level_error` removes lower-level log calls there.
@@ -115,9 +118,6 @@ async fn main(spawner: Spawner) -> ! {
         .map(|(stack, retea)| NtfyNotifier::new(stack, &retea.ntfy));
     // let notifier = DebugNotifier;
 
-    if let Some(raport) = ia_raport() {
-        DebugRaportorCrash.trimite(&raport).await;
-    }
     // Booting this far is enough: waiting for Wi-Fi would roll back a good update
     // whenever the router is down.
     if confirma_firmware(&mut *flash.lock().await) {
@@ -128,10 +128,13 @@ async fn main(spawner: Spawner) -> ! {
     let butonul_sos = ButonSOS::new(buton_sos, Coada);
 
     let timp_prea_mult_pe_pres = Duration::from_secs(5);
-    join3(
+    join5(
         scufileasa.run(presul, timp_prea_mult_pe_pres),
         butonul_sos.run(),
         Coada.run(notifier),
+        // Next to the buttons, so a slow or failing delivery never delays them.
+        raporteaza_crash(DebugRaportorCrash),
+        caini.hraneste(),
     )
     .await
     .0

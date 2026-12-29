@@ -81,6 +81,24 @@ Release-urile sunt publice: config-ul e criptat, firmware-ul nu contine secrete.
 TLS nu verifica certificatul, doar semnaturile conteaza: cineva din mijloc poate
 bloca un update, nu il poate falsifica.
 
+### Watchdawgs si crash-uri
+
+| watchdawg | prinde | dupa |
+| --- | --- | --- |
+| task (TIMG0) | executorul blocat (bucla, apel blocant) | 10 s |
+| intreruperi (TIMG1) | intreruperi mascate sau blocate | 2 s |
+| RTC | orice altceva, inclusiv la pornire | 30 s |
+
+La urmatoarea pornire apare un raport cu versiunea care a picat. Adresele din backtrace
+se decodeaza cu `firmware.elf` din release-ul **acelei** versiuni:
+
+```sh
+gh release download v<N> -p firmware.elf
+xtensa-esp32-elf-addr2line -pfiaC -e firmware.elf 0x4011...
+```
+
+Un task care doar asteapta la nesfarsit (deadlock) nu e detectat: executorul merge.
+
 ### Boardul in sine
 
 ```bash

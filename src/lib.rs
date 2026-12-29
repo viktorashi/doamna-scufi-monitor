@@ -24,12 +24,16 @@ mod pres;
 mod retry_after;
 mod setari;
 mod storage;
+mod watchdawg;
 
 pub use actualizare::{Stare, VERSIUNE, actualizeaza};
 pub use buton_sos::ButonSOS;
 pub use chei::pregateste_chei;
 pub use coada::Coada;
-pub use crash::{DebugRaportorCrash, RaportorCrash, ia_raport, salveaza_si_reporneste};
+pub use crash::{
+    DebugRaportorCrash, Netrimis, RaportorCrash, noteaza_resetarea, raporteaza_crash,
+    salveaza_si_reporneste,
+};
 pub use descarcare::Descarcator;
 pub use eveniment::{Eveniment, Severitate};
 pub use flash::{FlashPartajat, Partitii, porneste_flash};
@@ -41,3 +45,4 @@ pub use pozitie::Pozitie;
 pub use pozitionator::PozitionatorScufileasa;
 pub use pres::Pres;
 pub use setari::{Retele, incarca_retele};
+pub use watchdawg::{Caini, da_drumu_la_caini};
