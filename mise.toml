@@ -37,3 +37,12 @@ run = 'powershell.exe usbipd list'
 [tasks.wsl-attach-usb]
 usage = 'arg "<busid>" help="USB bus ID to attach (e.g. 1-2)"'
 run = 'powershell.exe usbipd attach --wsl --busid ${usage_busid?}'
+
+[tasks.wsl-find-and-attach-esp]
+description = "Attach the first CP210x USB-UART bridge (ESP32 dev board) to WSL"
+run = '''
+busid=$(mise run windows-list-usb | tr -d '\r' | grep -E 'CP2[0-9x]{3}' | head -n1 | awk '{print $1}')
+[ -n "$busid" ] || { echo "No CP210x device found in usbipd list" >&2; exit 1; }
+echo "Found ESP device at busid $busid"
+mise run wsl-attach-usb "$busid"
+'''
