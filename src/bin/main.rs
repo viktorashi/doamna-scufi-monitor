@@ -14,7 +14,6 @@
 use doamna_scufileasa_proiect_esp32::*;
 use embassy_executor::Spawner;
 use embassy_futures::join::join5;
-use embassy_time::Duration;
 use esp_hal::{
     clock::CpuClock,
     gpio::{Input, InputConfig, Pull},
@@ -123,9 +122,8 @@ async fn main(spawner: Spawner) -> ! {
     let scufileasa = PozitionatorScufileasa::new(flash, partitii.nvs, Coada).await;
     let butonul_sos = ButonSOS::new(buton_sos, Coada);
 
-    let timp_prea_mult_pe_pres = Duration::from_secs(5);
     join5(
-        scufileasa.run(presul, timp_prea_mult_pe_pres),
+        scufileasa.run(presul),
         butonul_sos.run(),
         Coada.run(notifier),
         // Next to the buttons, so a slow or failing delivery never delays them.

@@ -8,6 +8,7 @@ pub struct PozitionatorScufileasa<N: Notifier> {
     storage: PozitieStorage,
     notifier: N,
 }
+const TIMP_PREA_MULT: Duration = Duration::from_secs(5);
 
 impl<N: Notifier> PozitionatorScufileasa<N> {
     pub async fn new(flash: &'static FlashPartajat, nvs: PartitionEntry, notifier: N) -> Self {
@@ -24,7 +25,7 @@ impl<N: Notifier> PozitionatorScufileasa<N> {
         self.pozitie
     }
 
-    pub async fn run(mut self, mut presul: Pres<'_>, timp_prea_mult: Duration) -> ! {
+    pub async fn run(mut self, mut presul: Pres<'_>) -> ! {
         loop {
             match self.pozitie {
                 Pozitie::Liber => {
@@ -32,7 +33,7 @@ impl<N: Notifier> PozitionatorScufileasa<N> {
                     self.set_position(Pozitie::PusaPePres).await;
                 }
                 Pozitie::PusaPePres => {
-                    match with_timeout(timp_prea_mult, presul.wait_open()).await {
+                    match with_timeout(TIMP_PREA_MULT, presul.wait_open()).await {
                         Ok(()) => self.set_position(Pozitie::Liber).await,
                         Err(_) => self.set_position(Pozitie::PusaPePresMaiMult).await,
                     }

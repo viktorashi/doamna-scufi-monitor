@@ -14,12 +14,11 @@ impl<'d> Pres<'d> {
         Self {
             input,
             debounce_holup_ms: Duration::from_millis(30),
-            // Ignore a plate that is already pressed on startup.
-            trebuie_eliberat: true,
+            // Dont Ignore a plate that is already pressed on startup.
+            trebuie_eliberat: false,
         }
     }
 
-    /// Wait for a new, debounced press. Rearm after the previous release first.
     pub async fn wait_closed(&mut self) {
         if self.trebuie_eliberat {
             self.wait_open().await;
@@ -35,7 +34,6 @@ impl<'d> Pres<'d> {
         }
     }
 
-    /// Wait until the plate is released and still reads high after the delay.
     pub async fn wait_open(&mut self) {
         loop {
             self.input.wait_for_high().await;
