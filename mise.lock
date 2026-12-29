@@ -198,7 +198,7 @@ url_api = "https://api.github.com/repos/rust-lang/rust-analyzer/releases/assets/
 [[tools.sentry-cli]]
 version = "3.8.4"
 backend = "aqua:getsentry/sentry-cli"
-specifiers = ["latest"]
+specifiers = ["3.8.4"]
 
 [tools.sentry-cli."platforms.linux-arm64"]
 checksum = "sha256:9a0f5ac9a5366e7d96ba96c5bcc9af77d5680f54ebda6cf97cf130947de4e10b"
