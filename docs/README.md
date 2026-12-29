@@ -7,8 +7,9 @@ Date tehnice: `./docs-links.txt`
 
 ## Conectare Wi-fi pentru notificări
 
-copieaza `.env.example` in `.env` si da-i fill in cu ce trebe
-Le bagă `builds.rs` in binar la build-time, deci artefactele de aici sunt sensitive
+Copiaza `.env.example` in `.env`, completeaza si ruleaza `mise run config`.
+Nimic din `.env` nu ajunge in firmware: placa citeste un config criptat (pentru cheia
+ei) si semnat din partitia `cfg`.
 
 It expects a 2.4 GHz WPA2 personal network.
 
@@ -37,6 +38,36 @@ mise run config        # .env -> criptat si semnat -> ESP + GitHub secrets
 
 Cheile raman in `secrete/` (gitignored). Task-urile se pot rula de cate ori vrei.
 `espflash erase-flash` sterge ambele chei de pe ESP: ruleaza-le din nou.
+
+## Schimbari de la distanta
+
+Placa se uita **doar la pornire** in ultimul release de pe GitHub. Deci: publici,
+apoi cineva o scoate din priza si o baga la loc.
+
+### Alta parola / retea / topic
+
+1. Schimbi secretul in GitHub: `SSID`, `PASSWORD` sau `NTFY_TOPIC_URL`.
+2. Actions -> `release` -> Run workflow.
+3. Repornesti placa. Vine "Am primit config nou" (pe topicul vechi).
+4. **Abia acum** schimbi parola in router. Placa tine si reteaua veche, si pe cea noua.
+
+Daca parola s-a schimbat inainte ca placa sa ia config-ul, nu mai are cum sa-l
+descarce: trebuie USB.
+
+`mise run config` suprascrie secretele din GitHub cu ce e in `.env`, asa ca
+tine `.env` la zi inainte sa-l rulezi.
+
+### Firmware nou (OTA)
+
+Commit, push, apoi acelasi workflow `release`. Versiunea e numarul de commituri.
+
+- se instaleaza doar o versiune mai mare, semnata cu cheia din `secrete/`
+- vine "Am instalat firmware nou" dupa ce a pornit cu bine
+- daca nu porneste, bootloaderul revine la cel vechi; dupa 2 incercari versiunea e sarita
+
+Release-urile sunt publice: config-ul e criptat, firmware-ul nu contine secrete.
+TLS nu verifica certificatul, doar semnaturile conteaza: cineva din mijloc poate
+bloca un update, nu il poate falsifica.
 
 ### Boardul in sine
 
