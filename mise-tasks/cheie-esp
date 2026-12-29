@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="Copy the ESP's config public key from USB serial to secrete/ and a GitHub variable"
+set -euo pipefail
+
+echo "Resetting the ESP and listening for 20s..."
+cheie=$(
+    { timeout 20 espflash monitor --chip esp32 --non-interactive 2>&1 || true; } |
+        sed -n 's/.*CHEIE_PUBLICA_ESP=\([0-9a-f]\{64\}\).*/\1/p' |
+        head -n 1
+)
+if [ -z "$cheie" ]; then
+    echo "No key on serial. Is the ESP attached and flashed with this firmware (cargo run)?" >&2
+    exit 1
+fi
+
+mkdir -p -m 700 secrete
+if [ -f secrete/esp-config.pub ] && [ "$(cat secrete/esp-config.pub)" != "$cheie" ]; then
+    echo "The ESP has a NEW key (flash was erased?). Run 'mise run config' again."
+fi
+echo "$cheie" >secrete/esp-config.pub
+if [ "$(gh variable get ESP_CONFIG_PUBKEY 2>/dev/null || true)" != "$cheie" ]; then
+    gh variable set ESP_CONFIG_PUBKEY --body "$cheie"
+fi
+echo "ESP_CONFIG_PUBKEY=$cheie"

@@ -27,6 +27,16 @@ before flashing a different layout.
 `bootloader/bootloader.bin` has app rollback enabled; rebuild it with
 `bootloader/build.sh` (needs Docker).
 
+## Chei (o singura data, cu ESP-ul pe USB)
+
+```sh
+mise run cheie-semnare # privata: GitHub secret, publica: ESP
+mise run cheie-esp     # publica ESP-ului: GitHub variable
+```
+
+Cheile raman in `secrete/` (gitignored). Task-urile se pot rula de cate ori vrei.
+`espflash erase-flash` sterge ambele chei de pe ESP: ruleaza-le din nou.
+
 ### Boardul in sine
 
 ```bash

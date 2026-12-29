@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+#MISE description="Release signing key: private half to GitHub secrets, public half to the ESP over USB"
+# Idempotent: secrete/release-signing.pem is the source of truth.
+set -euo pipefail
+
+cheie=secrete/release-signing.pem
+mkdir -p -m 700 secrete
+if [ ! -f "$cheie" ]; then
+    (umask 077 && openssl genpkey -algorithm ed25519 -out "$cheie")
+    echo "New key: $cheie"
+fi
+openssl pkey -in "$cheie" -pubout -outform DER | tail -c 32 >secrete/release-signing.pub
+
+adresa=$(awk -F, '$1 == "cfg" { gsub(/ /, "", $4); print $4 }' partitions.csv)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+{
+    printf SCS1
+    cat secrete/release-signing.pub
+} >"$tmp/vreau"
+espflash read-flash --chip esp32 --non-interactive "$adresa" 36 "$tmp/are"
+if cmp -s "$tmp/vreau" "$tmp/are"; then
+    echo "ESP: already has this key"
+else
+    espflash write-bin --chip esp32 --non-interactive "$adresa" "$tmp/vreau"
+fi
+
+# GitHub secrets cannot be read back, so setting it again is the only way to be sure.
+gh secret set RELEASE_SIGNING_KEY <"$cheie"

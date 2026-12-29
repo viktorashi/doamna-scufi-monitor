@@ -3,6 +3,9 @@ debug/
 target/
 .env
 
+# Keys and generated artifacts: the local source of truth, never published.
+secrete/
+
 # Editor configuration
 .vscode/
 .zed/

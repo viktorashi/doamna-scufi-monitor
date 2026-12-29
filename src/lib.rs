@@ -1,6 +1,7 @@
 #![no_std]
 
 mod buton_sos;
+mod chei;
 mod coada;
 mod crash;
 mod eveniment;
@@ -18,6 +19,7 @@ mod retry_after;
 mod storage;
 
 pub use buton_sos::ButonSOS;
+pub use chei::pregateste_chei;
 pub use coada::Coada;
 pub use crash::{DebugRaportorCrash, RaportorCrash, ia_raport, salveaza_si_reporneste};
 pub use eveniment::{Eveniment, Severitate};

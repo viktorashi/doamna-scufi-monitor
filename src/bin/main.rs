@@ -80,6 +80,15 @@ async fn main(spawner: Spawner) -> ! {
     esp_rtos::start(timg0.timer0);
     log::info!("Embassy initialized!");
 
+    // Before Wi-Fi: the entropy source shares ADC hardware with the radio.
+    let mut flash = peripherals.FLASH;
+    pregateste_chei(
+        flash.reborrow(),
+        peripherals.RNG,
+        peripherals.ADC1,
+        peripherals.I2S0,
+    );
+
     // Choose one notifier here. ntfy_config! requires the variables at build time.
     let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!());
     // let notifier = DebugNotifier;
@@ -90,7 +99,6 @@ async fn main(spawner: Spawner) -> ! {
     }
     // Booting this far is enough: waiting for Wi-Fi would roll back a good update
     // whenever the router is down.
-    let mut flash = peripherals.FLASH;
     confirma_firmware(flash.reborrow());
 
     let scufileasa = PozitionatorScufileasa::new(flash, Coada).await;
