@@ -62,7 +62,9 @@ pub async fn actualizeaza(mut descarcator: Descarcator, stare: Stare) {
                 log::error!("Actualizare {ce}, incercarea {incercare}: {error}");
             }
         }
-        Timer::after(Duration::from_secs(30 * incercare)).await;
+        if incercare < INCERCARI {
+            Timer::after(Duration::from_secs(30 * incercare)).await;
+        }
     }
 }
 
