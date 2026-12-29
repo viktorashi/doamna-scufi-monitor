@@ -19,7 +19,7 @@ description = "Install the custom `esp` Rust toolchain and Xtensa tools via espu
 run = "espup install --targets esp32 --export-file /dev/null"
 
 [tasks.attach-esp]
-run = "espflash monitor --no-reset"
+run = "espflash monitor --no-reset --elf target/xtensa-esp32-none-elf/debug/doamna-scufileasa-proiect-esp32"
 
 [tasks.windows-list-usb]
 run = 'powershell.exe usbipd list'

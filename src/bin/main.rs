@@ -76,6 +76,7 @@ async fn main(spawner: Spawner) -> ! {
     // let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!()).await;
     let notifier = DebugNotifier;
     let mut scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, notifier).await;
+    let timp_prea_mult_pe_pres_sec = 60;
 
     loop {
         match scufileasa.pozitie() {
@@ -84,7 +85,12 @@ async fn main(spawner: Spawner) -> ! {
                 scufileasa.set_position(Pozitie::PusaPePres).await;
             }
             Pozitie::PusaPePres => {
-                match with_timeout(Duration::from_secs(60), presul.wait_open()).await {
+                match with_timeout(
+                    Duration::from_secs(timp_prea_mult_pe_pres_sec),
+                    presul.wait_open(),
+                )
+                .await
+                {
                     Ok(()) => scufileasa.set_position(Pozitie::Liber).await,
                     Err(_) => scufileasa.set_position(Pozitie::PusaPePresMaiMult).await,
                 }
