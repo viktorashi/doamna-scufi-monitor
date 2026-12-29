@@ -38,7 +38,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 )]
 #[esp_rtos::main]
 async fn main(spawner: Spawner) -> ! {
-    vopseste_stiva();
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
 

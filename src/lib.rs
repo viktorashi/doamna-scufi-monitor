@@ -12,7 +12,6 @@ mod descarcare;
 mod eveniment;
 mod flash;
 mod http;
-mod masurat;
 mod network;
 mod notifier;
 mod ntfy;
@@ -34,7 +33,6 @@ pub use crash::{DebugRaportorCrash, RaportorCrash, ia_raport, salveaza_si_reporn
 pub use descarcare::Descarcator;
 pub use eveniment::{Eveniment, Severitate};
 pub use flash::{FlashPartajat, Partitii, porneste_flash};
-pub use masurat::{raporteaza_memoria, vopseste_stiva};
 pub use network::start as porneste_retea;
 pub use notifier::{DebugNotifier, Notifier};
 pub use ntfy::NtfyNotifier;

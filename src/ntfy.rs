@@ -47,8 +47,6 @@ impl Notifier for NtfyNotifier {
             {
                 Ok(()) => {
                     log::info!("ntfy notification accepted");
-                    // Sending is the deepest stack path.
-                    crate::raporteaza_memoria();
                     return;
                 }
                 Err(error) => {

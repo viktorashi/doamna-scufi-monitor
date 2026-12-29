@@ -13,7 +13,6 @@ use crate::{
     descarcare::{Descarcator, Eroare},
     ota,
     pachet::{Config, MANIFEST, Manifest, PLIC_MAX, deschide_config},
-    raporteaza_memoria,
 };
 
 const ELIBERARE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest/download/");
@@ -52,7 +51,6 @@ pub async fn actualizeaza(mut descarcator: Descarcator, stare: Stare) {
             reporneste().await;
         }
         if config.is_ok() && firmware.is_ok() {
-            raporteaza_memoria();
             log::info!(
                 "Actualizare: nimic nou (verificat in {} ms)",
                 inceput.elapsed().as_millis()
@@ -74,7 +72,6 @@ async fn reporneste() -> ! {
     while !Coada::goala() && Instant::now() < limita {
         Timer::after(Duration::from_secs(1)).await;
     }
-    raporteaza_memoria();
     esp_hal::system::software_reset()
 }
 
