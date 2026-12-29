@@ -3,7 +3,8 @@ use embassy_net::{Config as NetConfig, Runner, Stack, StackResources};
 use embassy_time::{Duration, Timer};
 use esp_hal::{peripherals::WIFI, rng::Rng};
 use esp_radio::wifi::{
-    AuthenticationMethodConfig, Config as WifiConfig, Interface, WifiController, sta::StationConfig,
+    AuthenticationMethodConfig, Config as WifiConfig, Interface, PowerSaveMode, WifiController,
+    sta::StationConfig,
 };
 use static_cell::StaticCell;
 
@@ -44,6 +45,11 @@ pub fn start(
     };
     if let Err(error) = controller.set_config(&statie(prima)) {
         panic!("Wi-Fi configuration failed: {:?}", error);
+    }
+
+    // Off by default, which keeps the receiver on and the chip warm.
+    if let Err(error) = controller.set_power_saving(PowerSaveMode::Minimum) {
+        log::error!("Wi-Fi power saving failed: {:?}", error);
     }
 
     let rng = Rng::new();

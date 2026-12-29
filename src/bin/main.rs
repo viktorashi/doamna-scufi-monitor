@@ -38,7 +38,8 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 )]
 #[esp_rtos::main]
 async fn main(spawner: Spawner) -> ! {
-    let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
+    // The box runs on mains but stays warm: the slowest clock is plenty here.
+    let config = esp_hal::Config::default().with_cpu_clock(CpuClock::_80MHz);
     let peripherals = esp_hal::init(config);
 
     // Keep the logger active in release too so panics still reach serial.
