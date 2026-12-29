@@ -130,7 +130,7 @@ impl NtfyNotifier {
 }
 
 impl Notifier for NtfyNotifier {
-    async fn notify(&mut self, eveniment: Eveniment) {
+    async fn notify(&self, eveniment: Eveniment) {
         DebugNotifier.notify(eveniment).await;
         let priority = match eveniment.severitate() {
             Severitate::Info => Priority::Min,

@@ -17,7 +17,7 @@ impl<'d, N: Notifier> ButonSOS<'d, N> {
             debounce_holup_ms: Duration::from_millis(10),
         }
     }
-    pub async fn run(&mut self) -> ! {
+    pub async fn run(mut self) -> ! {
         loop {
             self.wait_pressed().await;
             self.notifier.notify(Eveniment::Sos).await;

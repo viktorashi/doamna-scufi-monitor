@@ -14,7 +14,7 @@
 use doamna_scufileasa_proiect_esp32::*;
 use embassy_executor::Spawner;
 use embassy_futures::join::join;
-use embassy_time::{Duration, with_timeout};
+use embassy_time::Duration;
 use esp_backtrace as _;
 use esp_hal::{
     clock::CpuClock,
@@ -69,7 +69,7 @@ async fn main(spawner: Spawner) -> ! {
     let buton_pres = Input::new(pin_pres, butoane_config);
     let buton_sos = Input::new(pin_buton_sos, butoane_config);
 
-    let mut presul = Pres::new(buton_pres);
+    let presul = Pres::new(buton_pres);
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
     let timg0 = TimerGroup::new(peripherals.TIMG0);
@@ -81,35 +81,14 @@ async fn main(spawner: Spawner) -> ! {
     // let notifier = DebugNotifier;
     let _ = spawner; // unused with DebugNotifier
 
-    let mut scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, notifier).await;
-    let mut butonul_sos = ButonSOS::new(buton_sos, notifier);
+    let scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, notifier).await;
+    let butonul_sos = ButonSOS::new(buton_sos, notifier);
 
-    let timp_prea_mult_pe_pres_sec = 5;
-    let bucla_pres = async {
-        loop {
-            match scufileasa.pozitie() {
-                Pozitie::Liber => {
-                    presul.wait_closed().await;
-                    scufileasa.set_position(Pozitie::PusaPePres).await;
-                }
-                Pozitie::PusaPePres => {
-                    match with_timeout(
-                        Duration::from_secs(timp_prea_mult_pe_pres_sec),
-                        presul.wait_open(),
-                    )
-                    .await
-                    {
-                        Ok(()) => scufileasa.set_position(Pozitie::Liber).await,
-                        Err(_) => scufileasa.set_position(Pozitie::PusaPePresMaiMult).await,
-                    }
-                }
-                Pozitie::PusaPePresMaiMult => {
-                    presul.wait_open().await;
-                    scufileasa.set_position(Pozitie::Liber).await;
-                }
-            }
-        }
-    };
-
-    join(bucla_pres, butonul_sos.run()).await.0
+    let timp_prea_mult_pe_pres = Duration::from_secs(5);
+    join(
+        scufileasa.run(presul, timp_prea_mult_pe_pres),
+        butonul_sos.run(),
+    )
+    .await
+    .0
 }

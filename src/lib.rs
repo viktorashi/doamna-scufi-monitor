@@ -13,6 +13,7 @@ mod retry_after;
 pub use ntfy::{NtfyConfig, NtfyNotifier};
 
 use embassy_embedded_hal::adapter::BlockingAsync;
+use embassy_time::{Duration, with_timeout};
 use esp_bootloader_esp_idf::partitions::{
     FlashRegion, PARTITION_TABLE_MAX_LEN, PartitionEntry, read_partition_table,
 };
@@ -100,14 +101,14 @@ impl<'d> PozitieStorage<'d> {
 }
 
 pub trait Notifier {
-    fn notify(&mut self, eveniment: Eveniment) -> impl core::future::Future<Output = ()>;
+    fn notify(&self, eveniment: Eveniment) -> impl core::future::Future<Output = ()>;
 }
 
 #[derive(Clone, Copy)]
 pub struct DebugNotifier;
 
 impl Notifier for DebugNotifier {
-    async fn notify(&mut self, eveniment: Eveniment) {
+    async fn notify(&self, eveniment: Eveniment) {
         match eveniment.severitate() {
             Severitate::Info => log::debug!("{}", eveniment.mesaj()),
             Severitate::Atentie => log::warn!("{}", eveniment.mesaj()),
@@ -135,6 +136,28 @@ impl<'d, N: Notifier> PozitionatorScufileasa<'d, N> {
 
     pub fn pozitie(&self) -> Pozitie {
         self.pozitie
+    }
+
+    /// Follow the pressure plate forever, saving and notifying every change.
+    pub async fn run(mut self, mut presul: Pres<'_>, timp_prea_mult: Duration) -> ! {
+        loop {
+            match self.pozitie {
+                Pozitie::Liber => {
+                    presul.wait_closed().await;
+                    self.set_position(Pozitie::PusaPePres).await;
+                }
+                Pozitie::PusaPePres => {
+                    match with_timeout(timp_prea_mult, presul.wait_open()).await {
+                        Ok(()) => self.set_position(Pozitie::Liber).await,
+                        Err(_) => self.set_position(Pozitie::PusaPePresMaiMult).await,
+                    }
+                }
+                Pozitie::PusaPePresMaiMult => {
+                    presul.wait_open().await;
+                    self.set_position(Pozitie::Liber).await;
+                }
+            }
+        }
     }
 
     pub async fn set_position(&mut self, new_position: Pozitie) {
