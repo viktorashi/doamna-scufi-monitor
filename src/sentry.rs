@@ -3,6 +3,9 @@
 
 use core::fmt::{self, Write};
 
+/// Where the linker puts the firmware image; Sentry counts addresses from here.
+const IMAGINE: u32 = 0x3f40_0020;
+
 /// `https://KEY@HOST/PROJECT`
 pub struct Dsn<'a> {
     pub cheie: &'a str,
@@ -53,6 +56,36 @@ fn text(out: &mut impl Write, valoare: &str) -> fmt::Result {
     out.write_char('"')
 }
 
+/// The debug id `sentry-cli` gives an ELF without a build id: its first 4 KiB of
+/// code folded into 16 bytes.
+pub struct IdDepanare([u8; 16]);
+
+impl IdDepanare {
+    pub fn din_cod(cod: impl Iterator<Item = u8>) -> Self {
+        let mut id = [0; 16];
+        for (i, byte) in cod.take(4096).enumerate() {
+            id[i % 16] ^= byte;
+        }
+        Self(id)
+    }
+}
+
+impl fmt::Display for IdDepanare {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The first three UUID fields are little endian.
+        for (i, j) in [3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15]
+            .into_iter()
+            .enumerate()
+        {
+            if matches!(i, 4 | 6 | 8 | 10) {
+                f.write_char('-')?;
+            }
+            write!(f, "{:02x}", self.0[j])?;
+        }
+        Ok(())
+    }
+}
+
 fn antet(out: &mut impl Write, id: &str, context: &Context, versiune: u32) -> fmt::Result {
     write!(
         out,
@@ -85,7 +118,7 @@ pub fn eroare(out: &mut impl Write, id: &str, context: &Context, mesaj: &str) ->
     out.write_str("}}\n")
 }
 
-/// `raport` is what the panic handler left: `fw N backtrace: 0x.. 0x..` and the
+/// `raport` is what the panic handler left: `fw N img ID backtrace: 0x..` and the
 /// panic message, or one line about a watchdawg reset.
 pub fn crash(
     out: &mut impl Write,
@@ -100,6 +133,10 @@ pub fn crash(
         .and_then(|r| r.split_once(' '))
         .and_then(|(v, r)| Some((v.parse().ok()?, r)))
         .unwrap_or((context.versiune, prima));
+    let (imagine, prima) = prima
+        .strip_prefix("img ")
+        .and_then(|r| r.split_once(' '))
+        .unwrap_or(("", prima));
     let (adrese, motiv) = match prima.strip_prefix("backtrace:") {
         Some(adrese) => (adrese, rest),
         None => ("", prima),
@@ -108,7 +145,17 @@ pub fn crash(
     antet(out, id, context, versiune)?;
     out.write_str(",\"level\":\"fatal\",\"fingerprint\":[\"crash\",")?;
     text(out, motiv)?;
-    out.write_str("],\"exception\":{\"values\":[{\"type\":\"Crash\",\"value\":")?;
+    out.write_char(']')?;
+    if !imagine.is_empty() {
+        out.write_str(",\"debug_meta\":{\"images\":[{\"type\":\"elf\",\"debug_id\":")?;
+        text(out, imagine)?;
+        write!(
+            out,
+            ",\"image_addr\":\"{IMAGINE:#x}\",\"image_size\":{}}}]}}",
+            0x4020_0000 - IMAGINE
+        )?;
+    }
+    out.write_str(",\"exception\":{\"values\":[{\"type\":\"Crash\",\"value\":")?;
     text(out, motiv)?;
     if !adrese.trim().is_empty() {
         // Sentry wants the oldest frame first.

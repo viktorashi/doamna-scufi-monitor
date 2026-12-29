@@ -101,8 +101,17 @@ Activa doar daca exista `SENTRY_DSN` in config.
 - **puls**: un check-in la 4 ore (`PULS_ORE` in `src/telemetrie.rs`). Sentry anunta cand
   lipseste.
 
-Pentru simboluri in CI: secretul `SENTRY_AUTH_TOKEN` si variabilele `SENTRY_ORG`,
-`SENTRY_PROJECT`.
+Backtrace-urile apar cu functie, fisier si linie: CI-ul urca `firmware.elf` in Sentry
+(secretul `SENTRY_AUTH_TOKEN`, un Organization Token; variabilele `SENTRY_ORG` si
+`SENTRY_PROJECT`). Pentru un build facut local:
+
+```sh
+sentry debug-file upload --org viktorashi --project doamna-scufi-monitor \
+  target/xtensa-esp32-none-elf/release/doamna-scufileasa-proiect-esp32
+```
+
+Placa identifica build-ul dupa primii 4 KiB de cod, la fel ca `sentry-cli`; doua
+versiuni identice acolo s-ar decoda cu simbolurile ultimei urcate.
 
 ### Watchdawgs si crash-uri
 
