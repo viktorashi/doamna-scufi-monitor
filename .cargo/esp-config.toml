@@ -1,3 +1,4 @@
 # Keep user/runtime configuration values in this file.
 [env]
-ESP_LOG="debug"
+# "debug" logs every task switch over blocking serial, which loses button presses.
+ESP_LOG="info"
