@@ -11,6 +11,7 @@ pub enum Severitate {
 pub enum Eveniment {
     Pozitie(Pozitie),
     Sos,
+    ConfigNou,
 }
 
 impl Eveniment {
@@ -26,13 +27,14 @@ impl Eveniment {
                 "BĂĂ VEZI stă Doamna Scufi pe preș de ceva timpp"
             }
             Self::Sos => "SOS! Doamna Scufi a apasat butonul de urgenta",
+            Self::ConfigNou => "Am primit config nou si repornesc. Acum poti schimba parola.",
         }
     }
 
     pub const fn severitate(self) -> Severitate {
         match self {
             Self::Pozitie(Pozitie::Liber) => Severitate::Info,
-            Self::Pozitie(Pozitie::PusaPePres) => Severitate::Atentie,
+            Self::Pozitie(Pozitie::PusaPePres) | Self::ConfigNou => Severitate::Atentie,
             Self::Pozitie(Pozitie::PusaPePresMaiMult) | Self::Sos => Severitate::Urgent,
         }
     }

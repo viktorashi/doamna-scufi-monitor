@@ -10,6 +10,7 @@ use static_cell::StaticCell;
 use crate::{pachet::Config, setari::Retele};
 
 // DHCP, DNS, the sender's TCP socket and the updater's.
+const WIFI_HEAP_SIZE: usize = 36 * 1024;
 const ESECURI_PANA_LA_SCHIMB: u8 = 3;
 
 static RESOURCES: StaticCell<StackResources<4>> = StaticCell::new();
@@ -26,15 +27,22 @@ fn statie(retea: &Config) -> WifiConfig {
 }
 
 /// Returns without waiting for a connection, so nothing else depends on Wi-Fi.
-/// `retele` must not be empty.
-pub fn start(wifi: WIFI<'static>, spawner: Spawner, retele: &'static Retele) -> Stack<'static> {
+/// `None` if there is no network to connect to.
+pub fn start(
+    wifi: WIFI<'static>,
+    spawner: Spawner,
+    retele: &'static Retele,
+) -> Option<Stack<'static>> {
+    let prima = retele.first()?;
+    // The radio needs additional heap. `WIFI` is consumed, so this runs once.
+    esp_alloc::heap_allocator!(size: WIFI_HEAP_SIZE);
     let mut controller = match WifiController::new(wifi, Default::default()) {
         Ok(controller) => controller,
         Err(error) => {
             panic!("Wi-Fi initialization failed: {:?}", error);
         }
     };
-    if let Err(error) = controller.set_config(&statie(&retele[0])) {
+    if let Err(error) = controller.set_config(&statie(prima)) {
         panic!("Wi-Fi configuration failed: {:?}", error);
     }
 
@@ -48,7 +56,7 @@ pub fn start(wifi: WIFI<'static>, spawner: Spawner, retele: &'static Retele) -> 
     );
     spawner.spawn(run_stack(runner).expect("network task already running"));
     spawner.spawn(maintain_wifi(controller, retele).expect("Wi-Fi task already running"));
-    stack
+    Some(stack)
 }
 
 #[embassy_executor::task]

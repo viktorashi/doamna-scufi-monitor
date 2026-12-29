@@ -38,6 +38,7 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 )]
 #[esp_rtos::main]
 async fn main(spawner: Spawner) -> ! {
+    vopseste_stiva();
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
 
@@ -81,7 +82,7 @@ async fn main(spawner: Spawner) -> ! {
     log::info!("Embassy initialized!");
 
     let (flash, partitii) = porneste_flash(peripherals.FLASH);
-    let retele = {
+    let (chei, setari) = {
         let mut flash = flash.lock().await;
         // Before Wi-Fi: the entropy source shares ADC hardware with the radio.
         let chei = pregateste_chei(
@@ -91,13 +92,28 @@ async fn main(spawner: Spawner) -> ! {
             peripherals.ADC1,
             peripherals.I2S0,
         );
-        incarca_retele(&mut flash, partitii.cfg, chei)
+        (chei, incarca_retele(&mut flash, partitii.cfg, chei))
     };
 
+    let stack = porneste_retea(peripherals.WIFI, spawner, setari.retele);
+    // Updates need the network, not a particular notifier.
+    if let (Some(stack), Some(chei)) = (stack, chei) {
+        let config = setari.versiune.zip(setari.retele.first());
+        let stare = Stare {
+            flash,
+            partitii,
+            chei,
+            config,
+        };
+        spawner
+            .spawn(actualizeaza(Descarcator::new(stack), stare).expect("updater already running"));
+    }
+
     // Choose one notifier here.
-    let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, retele);
+    let notifier = stack
+        .zip(setari.retele.first())
+        .map(|(stack, retea)| NtfyNotifier::new(stack, &retea.ntfy));
     // let notifier = DebugNotifier;
-    let _ = spawner; // unused with DebugNotifier
 
     if let Some(raport) = ia_raport() {
         DebugRaportorCrash.trimite(&raport).await;

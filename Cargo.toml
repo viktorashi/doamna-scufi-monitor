@@ -1,6 +1,7 @@
 [package]
 edition = "2024"
 name = "doamna-scufileasa-proiect-esp32"
+repository = "https://github.com/viktorashi/doamna-scufi-monitor"
 rust-version = "1.100"
 version = "0.1.0"
 
@@ -40,6 +41,9 @@ embassy-net = { version = "0.9.1", features = [
   "tcp",
   "udp",
 ] }
+# embedded-tls 0.18 needs this `der` feature but does not enable it itself.
+der = { version = "0.8", default-features = false, features = ["heapless"] }
+embedded-tls = { version = "0.18", default-features = false, features = ["log"] }
 embedded-io = "0.7.1"
 embedded-io-async = "0.7.0"
 esp-alloc = { version = "0.12.0", features = ["esp32"] }
@@ -64,7 +68,11 @@ critical-section = "1.2.0"
 static_cell = "2.1.1"
 sequential-storage = "8.0.2"
 embassy-embedded-hal = "0.6.0"
-reqwless = { version = "0.14.0", default-features = false }
+reqwless = { version = "0.14.0", default-features = false, features = [
+  # Advertises RSA signatures: GitHub's asset host only has an RSA certificate.
+  "alloc",
+  "embedded-tls",
+] }
 embassy-sync = "0.8.0"
 heapless = "0.9"
 embassy-futures = "0.1.2"

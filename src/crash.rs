@@ -48,10 +48,12 @@ pub fn salveaza_si_reporneste(info: &PanicInfo) -> ! {
     log::error!("{info}");
     // SAFETY: nothing else runs once we are panicking.
     unsafe { LUNGIME = 0 };
-    let _ = write!(Scriitor, "{info}\nbacktrace:");
+    // The backtrace first: an exception message alone can fill the buffer.
+    let _ = write!(Scriitor, "backtrace:");
     for frame in Backtrace::capture().frames() {
         let _ = write!(Scriitor, " {:#x}", frame.program_counter());
     }
+    let _ = write!(Scriitor, "\n{info}");
     esp_hal::system::software_reset()
 }
 

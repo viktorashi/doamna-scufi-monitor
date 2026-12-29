@@ -1,20 +1,13 @@
-use embassy_executor::Spawner;
 use embassy_net::Stack;
 use embassy_time::{Duration, Timer};
-use esp_hal::peripherals::WIFI;
-use static_cell::StaticCell;
 
 use crate::{
-    Eveniment, Notifier, Severitate, http, network,
+    Eveniment, Notifier, Severitate, http,
     ntfy_sdk_core::{Notification, Priority},
-    setari::Retele,
 };
 
-const WIFI_HEAP_SIZE: usize = 36 * 1024;
 const INITIAL_RETRY_SECONDS: u64 = 5;
 const MAX_RETRY_SECONDS: u64 = 60;
-
-static WIFI_HEAP_INITIALIZED: StaticCell<()> = StaticCell::new();
 
 pub struct NtfyNotifier {
     stack: Stack<'static>,
@@ -23,19 +16,12 @@ pub struct NtfyNotifier {
 }
 
 impl NtfyNotifier {
-    /// Starts Wi-Fi after the application has started the RTOS.
-    /// `None` if there is no network to connect to.
-    pub fn start(wifi: WIFI<'static>, spawner: Spawner, retele: &'static Retele) -> Option<Self> {
-        let topic_url = &retele.first()?.ntfy;
-        WIFI_HEAP_INITIALIZED.init(());
-        // The radio needs additional heap; register this region only once.
-        esp_alloc::heap_allocator!(size: WIFI_HEAP_SIZE);
-        let stack = network::start(wifi, spawner, retele);
-        Some(Self {
+    pub fn new(stack: Stack<'static>, topic_url: &'static str) -> Self {
+        Self {
             stack,
             client: http::Client::new(stack),
             topic_url,
-        })
+        }
     }
 }
 
@@ -61,6 +47,8 @@ impl Notifier for NtfyNotifier {
             {
                 Ok(()) => {
                     log::info!("ntfy notification accepted");
+                    // Sending is the deepest stack path.
+                    crate::raporteaza_memoria();
                     return;
                 }
                 Err(error) => {

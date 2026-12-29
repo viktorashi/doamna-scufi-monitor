@@ -1,0 +1,150 @@
+use alloc::{boxed::Box, vec};
+use embassy_net::{
+    Stack,
+    dns::DnsSocket,
+    tcp::client::{TcpClient, TcpClientState},
+};
+use embassy_time::{Duration, with_timeout};
+use embedded_io_async::Read;
+use esp_hal::rng::Rng;
+use heapless::String;
+use reqwless::{
+    client::{HttpClient, TlsConfig, TlsVerify},
+    request::{Method, RequestBuilder},
+};
+
+const TIMEOUT: Duration = Duration::from_secs(60);
+// github.com/latest -> github.com/<tag> -> the asset host.
+const REDIRECTARI_MAX: usize = 4;
+// A TLS record can be 16 KiB.
+const TLS_CITIRE: usize = 16 * 1024 + 256;
+const TLS_SCRIERE: usize = 4096;
+// GitHub sends several KiB of response headers, and signed asset URLs near 1 KiB.
+const ANTET: usize = 8192;
+type Adresa = String<1536>;
+
+pub enum Eroare {
+    Timeout,
+    Retea(reqwless::Error),
+    Status(u16),
+    Redirectare,
+    /// The caller refused the data.
+    Refuzat,
+}
+
+impl core::fmt::Display for Eroare {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Timeout => write!(f, "timeout"),
+            Self::Retea(error) => write!(f, "{error:?}"),
+            Self::Status(code) => write!(f, "HTTP {code}"),
+            Self::Redirectare => write!(f, "bad or too many redirects"),
+            Self::Refuzat => write!(f, "data refused"),
+        }
+    }
+}
+
+struct Buffere {
+    tls_citire: Box<[u8]>,
+    tls_scriere: Box<[u8]>,
+    antet: Box<[u8]>,
+    bucata: [u8; 1024],
+    adresa: Adresa,
+    tcp: Box<TcpClientState<1, 1024, 4096>>,
+}
+
+/// HTTPS without certificate checks: everything downloaded is verified against
+/// our own signature, so TLS only has to get the bytes here. Someone in the
+/// middle can block updates, not forge them.
+pub struct Descarcator {
+    stack: Stack<'static>,
+    buffere: Buffere,
+}
+
+impl Descarcator {
+    /// The buffers live on the heap, freed once the updater is done. As statics
+    /// they shrank the main stack enough for sending a notification to overflow
+    /// it into the Wi-Fi driver's globals.
+    pub fn new(stack: Stack<'static>) -> Self {
+        let buffere = Buffere {
+            tls_citire: vec![0; TLS_CITIRE].into_boxed_slice(),
+            tls_scriere: vec![0; TLS_SCRIERE].into_boxed_slice(),
+            antet: vec![0; ANTET].into_boxed_slice(),
+            bucata: [0; 1024],
+            adresa: String::new(),
+            tcp: Box::new(TcpClientState::new()),
+        };
+        Self { stack, buffere }
+    }
+
+    pub async fn asteapta_reteaua(&self) {
+        self.stack.wait_config_up().await;
+    }
+
+    /// GET `url`, following redirects, and hand the body over in chunks.
+    pub async fn descarca(
+        &mut self,
+        url: &str,
+        mut primeste: impl AsyncFnMut(&[u8]) -> Result<(), Eroare>,
+    ) -> Result<(), Eroare> {
+        let Buffere {
+            tls_citire,
+            tls_scriere,
+            antet,
+            bucata,
+            adresa,
+            tcp,
+        } = &mut self.buffere;
+        adresa.clear();
+        adresa.push_str(url).map_err(|_| Eroare::Redirectare)?;
+
+        for _ in 0..REDIRECTARI_MAX {
+            let tcp = TcpClient::new(self.stack, tcp);
+            let dns = DnsSocket::new(self.stack);
+            let rng = Rng::new();
+            let seed = (u64::from(rng.random()) << 32) | u64::from(rng.random());
+            let tls = TlsConfig::new(seed, tls_citire, tls_scriere, TlsVerify::None);
+            let mut client = HttpClient::new_with_tls(&tcp, &dns, tls);
+
+            let mut urmatoarea = Adresa::new();
+            {
+                let mut request = with_timeout(TIMEOUT, client.request(Method::GET, adresa))
+                    .await
+                    .map_err(|_| Eroare::Timeout)?
+                    .map_err(Eroare::Retea)?
+                    .headers(&[("User-Agent", "doamna-scufi")]);
+                let response = with_timeout(TIMEOUT, request.send(antet))
+                    .await
+                    .map_err(|_| Eroare::Timeout)?
+                    .map_err(Eroare::Retea)?;
+
+                if response.status.is_redirection() {
+                    let locatie = response
+                        .headers()
+                        .find(|(name, _)| name.eq_ignore_ascii_case("Location"))
+                        .and_then(|(_, value)| core::str::from_utf8(value).ok())
+                        .ok_or(Eroare::Redirectare)?;
+                    urmatoarea
+                        .push_str(locatie)
+                        .map_err(|_| Eroare::Redirectare)?;
+                } else if !response.status.is_successful() {
+                    return Err(Eroare::Status(response.status.0));
+                } else {
+                    let mut body = response.body().reader();
+                    loop {
+                        let n = with_timeout(TIMEOUT, body.read(bucata))
+                            .await
+                            .map_err(|_| Eroare::Timeout)?
+                            .map_err(Eroare::Retea)?;
+                        if n == 0 {
+                            return Ok(());
+                        }
+                        primeste(&bucata[..n]).await?;
+                    }
+                }
+            }
+            *adresa = urmatoarea;
+        }
+        Err(Eroare::Redirectare)
+    }
+}
