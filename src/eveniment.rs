@@ -1,0 +1,37 @@
+//! What can be reported, with its message and severity.
+
+use crate::Pozitie;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Severitate {
+    Info,
+    Atentie,
+    Urgent,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Eveniment {
+    Pozitie(Pozitie),
+    Sos,
+}
+
+impl Eveniment {
+    pub const fn mesaj(self) -> &'static str {
+        match self {
+            Self::Pozitie(Pozitie::Liber) => "Presul e liber",
+            Self::Pozitie(Pozitie::PusaPePres) => "Doamna Scufi a pus picioarele pe preș",
+            Self::Pozitie(Pozitie::PusaPePresMaiMult) => {
+                "BĂĂ VEZI stă Doamna Scufi pe preș de ceva timpp"
+            }
+            Self::Sos => "SOS! Doamna Scufi a apasat butonul de urgenta",
+        }
+    }
+
+    pub const fn severitate(self) -> Severitate {
+        match self {
+            Self::Pozitie(Pozitie::Liber) => Severitate::Info,
+            Self::Pozitie(Pozitie::PusaPePres) => Severitate::Atentie,
+            Self::Pozitie(Pozitie::PusaPePresMaiMult) | Self::Sos => Severitate::Urgent,
+        }
+    }
+}

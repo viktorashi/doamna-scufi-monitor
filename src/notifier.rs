@@ -1,0 +1,20 @@
+//! Where events get reported.
+
+use crate::{Eveniment, Severitate};
+
+pub trait Notifier {
+    fn notify(&self, eveniment: Eveniment) -> impl core::future::Future<Output = ()>;
+}
+
+#[derive(Clone, Copy)]
+pub struct DebugNotifier;
+
+impl Notifier for DebugNotifier {
+    async fn notify(&self, eveniment: Eveniment) {
+        match eveniment.severitate() {
+            Severitate::Info => log::debug!("{}", eveniment.mesaj()),
+            Severitate::Atentie => log::warn!("{}", eveniment.mesaj()),
+            Severitate::Urgent => log::error!("{}", eveniment.mesaj()),
+        }
+    }
+}
