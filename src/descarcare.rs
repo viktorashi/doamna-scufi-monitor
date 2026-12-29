@@ -28,6 +28,7 @@ pub enum Eroare {
     Retea(reqwless::Error),
     Status(u16),
     Redirectare,
+    Flash,
     /// The caller refused the data.
     Refuzat,
 }
@@ -39,6 +40,7 @@ impl core::fmt::Display for Eroare {
             Self::Retea(error) => write!(f, "{error:?}"),
             Self::Status(code) => write!(f, "HTTP {code}"),
             Self::Redirectare => write!(f, "bad or too many redirects"),
+            Self::Flash => write!(f, "flash access failed"),
             Self::Refuzat => write!(f, "data refused"),
         }
     }

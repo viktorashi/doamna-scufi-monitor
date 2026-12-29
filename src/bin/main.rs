@@ -79,7 +79,7 @@ async fn main(spawner: Spawner) -> ! {
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0);
-    log::info!("Embassy initialized!");
+    log::info!("Embassy initialized! Firmware {VERSIUNE}");
 
     let (flash, partitii) = porneste_flash(peripherals.FLASH);
     let (chei, setari) = {
@@ -120,7 +120,9 @@ async fn main(spawner: Spawner) -> ! {
     }
     // Booting this far is enough: waiting for Wi-Fi would roll back a good update
     // whenever the router is down.
-    confirma_firmware(&mut *flash.lock().await);
+    if confirma_firmware(&mut *flash.lock().await) {
+        Coada.notify(Eveniment::FirmwareNou).await;
+    }
 
     let scufileasa = PozitionatorScufileasa::new(flash, partitii.nvs, Coada).await;
     let butonul_sos = ButonSOS::new(buton_sos, Coada);

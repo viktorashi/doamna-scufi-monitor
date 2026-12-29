@@ -26,7 +26,7 @@ mod retry_after;
 mod setari;
 mod storage;
 
-pub use actualizare::{Stare, actualizeaza};
+pub use actualizare::{Stare, VERSIUNE, actualizeaza};
 pub use buton_sos::ButonSOS;
 pub use chei::pregateste_chei;
 pub use coada::Coada;

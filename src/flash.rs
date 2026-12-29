@@ -16,6 +16,8 @@ pub type FlashPartajat = Mutex<NoopRawMutex, Flash<'static, Blocking>>;
 pub struct Partitii {
     pub nvs: PartitionEntry,
     pub cfg: PartitionEntry,
+    /// `ota_0` and `ota_1`.
+    pub ota: [PartitionEntry; 2],
 }
 
 /// Panics on a wrong partition table, so such a firmware is rolled back.
@@ -34,6 +36,7 @@ pub fn porneste_flash(peripheral: FLASH<'static>) -> (&'static FlashPartajat, Pa
     let partitii = Partitii {
         nvs: gaseste("nvs"),
         cfg: gaseste("cfg"),
+        ota: [gaseste("ota_0"), gaseste("ota_1")],
     };
     (FLASH_STATIC.init(Mutex::new(flash)), partitii)
 }

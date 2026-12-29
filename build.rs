@@ -1,8 +1,25 @@
 fn main() {
     linker_be_nice();
     check_xtensa_linker_available();
+    firmware_version();
     // make sure linkall.x is the last linker script (otherwise might cause problems with flip-link)
     println!("cargo:rustc-link-arg=-Tlinkall.x");
+}
+
+/// What OTA compares: the commit count, so CI and USB builds of the same commit
+/// agree and there is nothing to bump by hand.
+fn firmware_version() {
+    println!("cargo:rerun-if-env-changed=FIRMWARE_VERSION");
+    println!("cargo:rerun-if-changed=.git/logs/HEAD");
+    let version = std::env::var("FIRMWARE_VERSION").unwrap_or_else(|_| {
+        let git = std::process::Command::new("git")
+            .args(["rev-list", "--count", "HEAD"])
+            .output()
+            .expect("set FIRMWARE_VERSION or build from a git clone");
+        assert!(git.status.success(), "git rev-list failed");
+        String::from_utf8_lossy(&git.stdout).trim().to_string()
+    });
+    println!("cargo:rustc-env=FIRMWARE_VERSION={version}");
 }
 
 #[cfg(unix)]
