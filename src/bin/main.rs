@@ -80,17 +80,22 @@ async fn main(spawner: Spawner) -> ! {
     esp_rtos::start(timg0.timer0);
     log::info!("Embassy initialized!");
 
-    // Before Wi-Fi: the entropy source shares ADC hardware with the radio.
-    let mut flash = peripherals.FLASH;
-    pregateste_chei(
-        flash.reborrow(),
-        peripherals.RNG,
-        peripherals.ADC1,
-        peripherals.I2S0,
-    );
+    let (flash, partitii) = porneste_flash(peripherals.FLASH);
+    let retele = {
+        let mut flash = flash.lock().await;
+        // Before Wi-Fi: the entropy source shares ADC hardware with the radio.
+        let chei = pregateste_chei(
+            &mut flash,
+            partitii.cfg,
+            peripherals.RNG,
+            peripherals.ADC1,
+            peripherals.I2S0,
+        );
+        incarca_retele(&mut flash, partitii.cfg, chei)
+    };
 
-    // Choose one notifier here. ntfy_config! requires the variables at build time.
-    let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!());
+    // Choose one notifier here.
+    let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, retele);
     // let notifier = DebugNotifier;
     let _ = spawner; // unused with DebugNotifier
 
@@ -99,9 +104,9 @@ async fn main(spawner: Spawner) -> ! {
     }
     // Booting this far is enough: waiting for Wi-Fi would roll back a good update
     // whenever the router is down.
-    confirma_firmware(flash.reborrow());
+    confirma_firmware(&mut *flash.lock().await);
 
-    let scufileasa = PozitionatorScufileasa::new(flash, Coada).await;
+    let scufileasa = PozitionatorScufileasa::new(flash, partitii.nvs, Coada).await;
     let butonul_sos = ButonSOS::new(buton_sos, Coada);
 
     let timp_prea_mult_pe_pres = Duration::from_secs(5);

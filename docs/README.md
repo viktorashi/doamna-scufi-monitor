@@ -32,6 +32,7 @@ before flashing a different layout.
 ```sh
 mise run cheie-semnare # privata: GitHub secret, publica: ESP
 mise run cheie-esp     # publica ESP-ului: GitHub variable
+mise run config        # .env -> criptat si semnat -> ESP + GitHub secrets
 ```
 
 Cheile raman in `secrete/` (gitignored). Task-urile se pot rula de cate ori vrei.

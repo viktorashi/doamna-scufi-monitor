@@ -40,8 +40,3 @@ impl<'a> Notification<'a> {
         ("Priority", self.priority.as_header_value())
     }
 }
-
-pub(crate) const AUTH_PATH: &str = "/auth";
-pub(crate) const AUTH_URL_CAPACITY: usize = 256;
-pub(crate) const MAX_TOPIC_URL_LEN: usize = AUTH_URL_CAPACITY - AUTH_PATH.len();
-pub(crate) const MAX_TOPIC_LEN: usize = 64;

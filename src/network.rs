@@ -7,35 +7,34 @@ use esp_radio::wifi::{
 };
 use static_cell::StaticCell;
 
-// DHCP, DNS, the sender's TCP socket and the topic probe's.
+use crate::{pachet::Config, setari::Retele};
+
+// DHCP, DNS, the sender's TCP socket and the updater's.
+const ESECURI_PANA_LA_SCHIMB: u8 = 3;
+
 static RESOURCES: StaticCell<StackResources<4>> = StaticCell::new();
 
+fn statie(retea: &Config) -> WifiConfig {
+    // `Config::noua` already bounds both lengths.
+    WifiConfig::Station(
+        StationConfig::default()
+            .with_ssid(retea.ssid.as_str().try_into().expect("SSID length"))
+            .with_authentication(AuthenticationMethodConfig::Wpa2Personal(
+                retea.parola.as_str().try_into().expect("password length"),
+            )),
+    )
+}
+
 /// Returns without waiting for a connection, so nothing else depends on Wi-Fi.
-pub fn start(wifi: WIFI<'static>, spawner: Spawner, ssid: &str, password: &str) -> Stack<'static> {
+/// `retele` must not be empty.
+pub fn start(wifi: WIFI<'static>, spawner: Spawner, retele: &'static Retele) -> Stack<'static> {
     let mut controller = match WifiController::new(wifi, Default::default()) {
         Ok(controller) => controller,
         Err(error) => {
             panic!("Wi-Fi initialization failed: {:?}", error);
         }
     };
-    let ssid = match ssid.try_into() {
-        Ok(ssid) => ssid,
-        Err(_) => {
-            panic!("invalid Wi-Fi SSID; notifications unavailable");
-        }
-    };
-    let password = match password.try_into() {
-        Ok(password) => password,
-        Err(_) => {
-            panic!("invalid Wi-Fi password; notifications unavailable");
-        }
-    };
-    let config = WifiConfig::Station(
-        StationConfig::default()
-            .with_ssid(ssid)
-            .with_authentication(AuthenticationMethodConfig::Wpa2Personal(password)),
-    );
-    if let Err(error) = controller.set_config(&config) {
+    if let Err(error) = controller.set_config(&statie(&retele[0])) {
         panic!("Wi-Fi configuration failed: {:?}", error);
     }
 
@@ -48,7 +47,7 @@ pub fn start(wifi: WIFI<'static>, spawner: Spawner, ssid: &str, password: &str) 
         seed,
     );
     spawner.spawn(run_stack(runner).expect("network task already running"));
-    spawner.spawn(maintain_wifi(controller).expect("Wi-Fi task already running"));
+    spawner.spawn(maintain_wifi(controller, retele).expect("Wi-Fi task already running"));
     stack
 }
 
@@ -58,13 +57,25 @@ async fn run_stack(mut runner: Runner<'static, Interface>) -> ! {
 }
 
 #[embassy_executor::task]
-async fn maintain_wifi(mut controller: WifiController<'static>) -> ! {
+async fn maintain_wifi(mut controller: WifiController<'static>, retele: &'static Retele) -> ! {
+    let (mut curenta, mut esecuri) = (0, 0);
     loop {
         if let Err(error) = controller.connect_async().await {
             log::error!("Wi-Fi connection failed: {:?}; retrying", error);
+            esecuri += 1;
+            // Alternate with the previous network in case the password has not
+            // been changed yet.
+            if esecuri == ESECURI_PANA_LA_SCHIMB && retele.len() > 1 {
+                esecuri = 0;
+                curenta = (curenta + 1) % retele.len();
+                if let Err(error) = controller.set_config(&statie(&retele[curenta])) {
+                    log::error!("Wi-Fi configuration failed: {:?}", error);
+                }
+            }
             Timer::after(Duration::from_secs(5)).await;
             continue;
         }
+        esecuri = 0;
         log::info!("Wi-Fi connected");
         let result = controller.wait_for_disconnect_async().await;
         log::error!(

@@ -6,6 +6,16 @@ pub trait Notifier {
     fn notify(&self, eveniment: Eveniment) -> impl core::future::Future<Output = ()>;
 }
 
+/// Without a configured notifier events still reach the serial log.
+impl<N: Notifier> Notifier for Option<N> {
+    async fn notify(&self, eveniment: Eveniment) {
+        match self {
+            Some(notifier) => notifier.notify(eveniment).await,
+            None => DebugNotifier.notify(eveniment).await,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct DebugNotifier;
 

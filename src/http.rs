@@ -48,35 +48,6 @@ impl<'d> Client<'d> {
         }
     }
 
-    pub async fn get<'b>(&self, url: &str, buffer: &'b mut [u8]) -> Result<&'b [u8], Error> {
-        with_timeout(REQUEST_TIMEOUT, self.get_inner(url, buffer))
-            .await
-            .map_err(|_| Error::Timeout)?
-    }
-
-    async fn get_inner<'b>(&self, url: &str, buffer: &'b mut [u8]) -> Result<&'b [u8], Error> {
-        let tcp = TcpClient::new(self.stack, &self.tcp_state);
-        let dns = DnsSocket::new(self.stack);
-        let mut client = HttpClient::new(&tcp, &dns);
-        let mut request = client
-            .request(Method::GET, url)
-            .await
-            .map_err(Error::Request)?;
-        let response = request.send(buffer).await.map_err(Error::Request)?;
-        if !response.status.is_successful() {
-            return Err(Error::Status {
-                code: response.status.0,
-                retry_after_seconds: None,
-            });
-        }
-        response
-            .body()
-            .read_to_end()
-            .await
-            .map(|body| &*body)
-            .map_err(Error::Request)
-    }
-
     pub async fn post(
         &self,
         url: &str,

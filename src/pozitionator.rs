@@ -1,17 +1,17 @@
 use embassy_time::{Duration, with_timeout};
-use esp_hal::peripherals::FLASH;
+use esp_bootloader_esp_idf::partitions::PartitionEntry;
 
-use crate::{Eveniment, Notifier, Pozitie, Pres, storage::PozitieStorage};
+use crate::{Eveniment, FlashPartajat, Notifier, Pozitie, Pres, storage::PozitieStorage};
 
-pub struct PozitionatorScufileasa<'d, N: Notifier> {
+pub struct PozitionatorScufileasa<N: Notifier> {
     pozitie: Pozitie,
-    storage: PozitieStorage<'d>,
+    storage: PozitieStorage,
     notifier: N,
 }
 
-impl<'d, N: Notifier> PozitionatorScufileasa<'d, N> {
-    pub async fn new(peripheral: FLASH<'d>, notifier: N) -> Self {
-        let mut storage = PozitieStorage::new(peripheral);
+impl<N: Notifier> PozitionatorScufileasa<N> {
+    pub async fn new(flash: &'static FlashPartajat, nvs: PartitionEntry, notifier: N) -> Self {
+        let mut storage = PozitieStorage::new(flash, nvs);
         let pozitie = storage.read_last_pozitie().await.unwrap_or_default();
         Self {
             pozitie,

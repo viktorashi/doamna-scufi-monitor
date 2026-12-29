@@ -12,6 +12,18 @@ target = "xtensa-esp32-none-elf"
 build-std = ["alloc", "core"]
 
 [alias]
+# Host tool that seals configs and manifests; see unelte/src/main.rs.
+sigilare = [
+  "run",
+  "-q",
+  "--manifest-path",
+  "unelte/Cargo.toml",
+  "--target",
+  "host-tuple",
+  "-Z",
+  "build-std=std",
+  "--",
+]
 # This project rebuilds core for ESP32; host tests need a matching host std.
 host-test = [
   "test",

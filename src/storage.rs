@@ -1,64 +1,54 @@
 use embassy_embedded_hal::adapter::BlockingAsync;
-use esp_bootloader_esp_idf::partitions::{
-    FlashRegion, PARTITION_TABLE_MAX_LEN, PartitionEntry, read_partition_table,
-};
-use esp_hal::{
-    Blocking,
-    flash::{Config as FlashConfig, Flash},
-    peripherals::FLASH,
-};
+use esp_bootloader_esp_idf::partitions::{FlashRegion, PartitionEntry};
+use esp_hal::{Blocking, flash::Flash};
 use sequential_storage::{
     cache::{Cache, Uncached},
     map::{MapConfig, MapStorage},
 };
 
-use crate::Pozitie;
+use crate::{Pozitie, flash::FlashPartajat};
 
 const POZITIE_KEY: u8 = 0;
 
-type PozitieMap<'a, 'd> =
-    MapStorage<u8, BlockingAsync<FlashRegion<'a, 'd>>, Cache<Uncached, Uncached, Uncached, u8>>;
+type PozitieMap<'a> = MapStorage<
+    u8,
+    BlockingAsync<FlashRegion<'a, 'static>>,
+    Cache<Uncached, Uncached, Uncached, u8>,
+>;
 
-pub(crate) struct PozitieStorage<'d> {
-    flash: Flash<'d, Blocking>,
+pub(crate) struct PozitieStorage {
+    flash: &'static FlashPartajat,
     partition: PartitionEntry,
 }
 
-impl<'d> PozitieStorage<'d> {
-    pub(crate) fn new(peripheral: FLASH<'d>) -> Self {
-        let mut flash =
-            Flash::new(peripheral, FlashConfig::default()).expect("flash initialization failed");
-        let mut table_buffer = [0; PARTITION_TABLE_MAX_LEN];
-        let table = read_partition_table(&mut flash, &mut table_buffer)
-            .expect("cannot read partition table");
-        let partition = table
-            .iter()
-            .find(|entry| entry.label_as_str() == "nvs")
-            .expect("missing default nvs partition");
-        Self { flash, partition }
-    }
+// The map borrows flash, so create it for the duration of each operation.
+// An uncached map can safely be recreated; it scans the existing records.
+fn map<'a>(
+    partition: &'a PartitionEntry,
+    flash: &'a mut Flash<'static, Blocking>,
+) -> PozitieMap<'a> {
+    let len = partition.len();
+    let region = partition
+        .as_flash_region(flash)
+        .expect("nvs partition cannot be accessed as plaintext");
+    MapStorage::new(
+        BlockingAsync::new(region),
+        MapConfig::new(0..len),
+        Cache::new_uncached(),
+    )
+}
 
-    // The map borrows flash, so create it for the duration of each operation.
-    // An uncached map can safely be recreated; it scans the existing records.
-    fn map(&mut self) -> PozitieMap<'_, 'd> {
-        let len = self.partition.len();
-        let region = self
-            .partition
-            .as_flash_region(&mut self.flash)
-            .expect("nvs partition cannot be accessed as plaintext");
-        MapStorage::new(
-            BlockingAsync::new(region),
-            MapConfig::new(0..len),
-            Cache::new_uncached(),
-        )
+impl PozitieStorage {
+    pub(crate) fn new(flash: &'static FlashPartajat, partition: PartitionEntry) -> Self {
+        Self { flash, partition }
     }
 
     // Older firmware leaves foreign data in nvs, which would also make every
     // later write fail, so erase it instead of panicking.
     pub(crate) async fn read_last_pozitie(&mut self) -> Option<Pozitie> {
         let mut buffer = [0u8; 16];
-        match self
-            .map()
+        let mut flash = self.flash.lock().await;
+        match map(&self.partition, &mut flash)
             .fetch_item::<Pozitie>(&mut buffer, &POZITIE_KEY)
             .await
         {
@@ -68,7 +58,7 @@ impl<'d> PozitieStorage<'d> {
             }
             Err(err) => {
                 log::warn!("Cannot read saved position ({err:?}); erasing nvs partition");
-                self.map()
+                map(&self.partition, &mut flash)
                     .erase_all()
                     .await
                     .expect("cannot erase nvs partition");
@@ -79,7 +69,8 @@ impl<'d> PozitieStorage<'d> {
 
     pub(crate) async fn save_to_flash(&mut self, pozitie: Pozitie) {
         let mut buffer = [0u8; 16];
-        self.map()
+        let mut flash = self.flash.lock().await;
+        map(&self.partition, &mut flash)
             .store_item(&mut buffer, &POZITIE_KEY, &pozitie)
             .await
             .expect("cannot save position");
