@@ -1,21 +1,32 @@
-[settings]
-# rust-toolchain.toml pins `channel = "esp"` (a custom toolchain installed by espup,
-# not standard rustup), so Mise must not manage Rust in this repo.
-disable_tools = ["rust"]
-idiomatic_version_file_enable_tools = ["node", "python"]
+# The only prerequisite besides the usual system C compiler, git and openssl.
+# CI runs this exact version, see .github/workflows/release.yml.
+min_version = "2026.11.7"
+
+[vars]
+# Espressif's Rust fork. It is installed under a name that carries the version, so
+# a bump can never silently keep using an old one.
+esp = "1.100.0.0"
 
 [tools]
+# Only brings rustup, which espup needs; the project builds with the esp toolchain.
+rust = { version = "1.101.0", profile = "minimal" }
+# The esp toolchain cannot provide it.
+rust-analyzer = "2026-12-21"
 # Host CLI tools live here, not in Cargo.toml [dev-dependencies] (which compiles
 # libraries for the no_std ESP32 target and never installs CLI binaries).
 "github:esp-rs/espflash" = "4.7.0"
 "github:esp-rs/espup" = "0.19.0"
+gh = "2.108.0"
 
 [env]
+# Instead of a rust-toolchain.toml: mise sets this variable itself, which would
+# override that file anyway.
+RUSTUP_TOOLCHAIN = "esp-{{vars.esp}}"
 _.source = "./export-esp.sh"
 
 [tasks.setup-esp]
 description = "Install the custom `esp` Rust toolchain and Xtensa tools via espup"
-run = "espup install --targets esp32 --toolchain-version 1.100.0.0 --export-file /dev/null"
+run = "espup install --targets esp32 --toolchain-version {{vars.esp}} --name esp-{{vars.esp}} --export-file /dev/null"
 
 [tasks.attach-esp]
 run = "espflash monitor --no-reset --elf target/xtensa-esp32-none-elf/debug/doamna-scufileasa-proiect-esp32"
@@ -26,4 +37,3 @@ run = 'powershell.exe usbipd list'
 [tasks.wsl-attach-usb]
 usage = 'arg "<busid>" help="USB bus ID to attach (e.g. 1-2)"'
 run = 'powershell.exe usbipd attach --wsl --busid ${usage_busid?}'
-

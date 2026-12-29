@@ -1,6 +1,6 @@
 # Locates the newest espup-installed ESP toolchains under the rustup home.
 # Override the root with ESP_TOOLCHAIN_ROOT if the toolchains live elsewhere.
-_esp_root="${ESP_TOOLCHAIN_ROOT:-${RUSTUP_HOME:-$HOME/.rustup}/toolchains/esp}"
+_esp_root="${ESP_TOOLCHAIN_ROOT:-${RUSTUP_HOME:-$HOME/.rustup}/toolchains/${RUSTUP_TOOLCHAIN:-esp}}"
 
 _esp_latest() {
 	for _esp_dir in $1; do

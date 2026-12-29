@@ -5,6 +5,18 @@ Alerte trimise pe `ntfy.sh`
 
 Date tehnice: `./docs-links.txt`
 
+## Setup
+
+Ai nevoie doar de [mise](https://mise.jdx.dev) (plus `git`, `openssl` si un compilator C de sistem).
+Aceleasi versiuni local si in CI:
+
+```sh
+mise trust && mise install
+mise run setup-esp
+```
+
+Comenzile `cargo` de mai jos merg intr-un shell cu mise activat (sau cu `mise x --` in fata).
+
 ## Conectare Wi-fi pentru notificări
 
 Copiaza `.env.example` in `.env`, completeaza si ruleaza `mise run config`.
