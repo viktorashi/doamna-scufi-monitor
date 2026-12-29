@@ -5,15 +5,15 @@ use esp_hal::gpio::Input;
 /// Closed (pressed) is low; open (released) is high.
 pub struct Pres<'d> {
     input: Input<'d>,
-    debounce: Duration,
+    debounce_holup_ms: Duration,
     trebuie_eliberat: bool,
 }
 
 impl<'d> Pres<'d> {
-    pub fn new(input: Input<'d>, debounce: Duration) -> Self {
+    pub fn new(input: Input<'d>) -> Self {
         Self {
             input,
-            debounce,
+            debounce_holup_ms: Duration::from_millis(30),
             // Ignore a plate that is already pressed on startup.
             trebuie_eliberat: true,
         }
@@ -27,7 +27,7 @@ impl<'d> Pres<'d> {
 
         loop {
             self.input.wait_for_falling_edge().await;
-            Timer::after(self.debounce).await;
+            Timer::after(self.debounce_holup_ms).await;
             if self.input.is_low() {
                 self.trebuie_eliberat = true;
                 return;
@@ -39,7 +39,7 @@ impl<'d> Pres<'d> {
     pub async fn wait_open(&mut self) {
         loop {
             self.input.wait_for_high().await;
-            Timer::after(self.debounce).await;
+            Timer::after(self.debounce_holup_ms).await;
             if self.input.is_high() {
                 self.trebuie_eliberat = false;
                 return;

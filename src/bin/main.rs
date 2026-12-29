@@ -64,8 +64,7 @@ async fn main(spawner: Spawner) -> ! {
     let pin_pres = peripherals.GPIO0;
     let pres_config = InputConfig::default().with_pull(Pull::Up);
     let buton_pres = Input::new(pin_pres, pres_config);
-    let holup_ms = 30;
-    let mut presul = Pres::new(buton_pres, Duration::from_millis(holup_ms));
+    let mut presul = Pres::new(buton_pres);
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
     let timg0 = TimerGroup::new(peripherals.TIMG0);
