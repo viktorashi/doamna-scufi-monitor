@@ -60,6 +60,7 @@ async fn main(spawner: Spawner) -> ! {
 
     //TODO: Butonul de BOOT
     // schimba cu unde o sa fie presul efectiv, asta e doar buton de test
+    // alea reale sunt cam (ex. GPIO4, GPIO18, GPIO21, GPIO27)
     let pin_pres = peripherals.GPIO0;
     let pres_config = InputConfig::default().with_pull(Pull::Up);
     let buton_pres = Input::new(pin_pres, pres_config);
