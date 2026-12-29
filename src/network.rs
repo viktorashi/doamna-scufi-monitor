@@ -3,8 +3,8 @@ use embassy_net::{Config as NetConfig, Runner, Stack, StackResources};
 use embassy_time::{Duration, Timer};
 use esp_hal::{peripherals::WIFI, rng::Rng};
 use esp_radio::wifi::{
-    AuthenticationMethodConfig, Config as WifiConfig, Interface, PowerSaveMode, WifiController,
-    sta::StationConfig,
+    AuthenticationMethodConfig, Config as WifiConfig, ConnectionError, Interface, PowerSaveMode,
+    WifiController, sta::StationConfig,
 };
 use static_cell::StaticCell;
 
@@ -75,7 +75,14 @@ async fn maintain_wifi(mut controller: WifiController<'static>, retele: &'static
     let (mut curenta, mut esecuri) = (0, 0);
     loop {
         if let Err(error) = controller.connect_async().await {
-            log::error!("Wi-Fi connection failed: {:?}; retrying", error);
+            // Only the reason: the full error names the network and its address,
+            // and errors leave the device.
+            match error {
+                ConnectionError::Failed(info) => {
+                    log::error!("Wi-Fi connection failed: {:?}; retrying", info.reason);
+                }
+                other => log::error!("Wi-Fi connection failed: {other:?}; retrying"),
+            }
             esecuri += 1;
             // Alternate with the previous network in case the password has not
             // been changed yet.
@@ -93,8 +100,8 @@ async fn maintain_wifi(mut controller: WifiController<'static>, retele: &'static
         log::info!("Wi-Fi connected");
         let result = controller.wait_for_disconnect_async().await;
         log::error!(
-            "Wi-Fi disconnected or monitor failed: {:?}; reconnecting",
-            result
+            "Wi-Fi disconnected: {:?}; reconnecting",
+            result.map(|info| info.reason)
         );
     }
 }

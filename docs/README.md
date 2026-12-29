@@ -56,30 +56,53 @@ Cheile raman in `secrete/` (gitignored). Task-urile se pot rula de cate ori vrei
 Placa se uita **doar la pornire** in ultimul release de pe GitHub. Deci: publici,
 apoi cineva o scoate din priza si o baga la loc.
 
-### Alta parola / retea / topic
+### Cod nou (OTA)
 
-1. Schimbi secretul in GitHub: `SSID`, `PASSWORD` sau `NTFY_TOPIC_URL`.
-2. Actions -> `release` -> Run workflow.
-3. Repornesti placa. Vine "Am primit config nou" (pe topicul vechi).
-4. **Abia acum** schimbi parola in router. Placa tine si reteaua veche, si pe cea noua.
+```sh
+git switch -c ce-fac
+# commit-uri
+gh pr create --fill
+gh pr merge --squash --auto
+```
 
-Daca parola s-a schimbat inainte ca placa sa ia config-ul, nu mai are cum sa-l
-descarce: trebuie USB.
-
-`mise run config` suprascrie secretele din GitHub cu ce e in `.env`, asa ca
-tine `.env` la zi inainte sa-l rulezi.
-
-### Firmware nou (OTA)
-
-Commit, push, apoi acelasi workflow `release`. Versiunea e numarul de commituri.
+`main` e protejat: se intra doar prin PR cu CI-ul (`ci`) verde. La merge,
+workflow-ul `release` publica firmware-ul. Versiunea e numarul de commituri.
 
 - se instaleaza doar o versiune mai mare, semnata cu cheia din `secrete/`
 - vine "Am instalat firmware nou" dupa ce a pornit cu bine
 - daca nu porneste, bootloaderul revine la cel vechi; dupa 2 incercari versiunea e sarita
 
+### Doar config (parola / retea / topic / DSN)
+
+Nu e nevoie de commit:
+
+1. Schimbi secretul in GitHub: `SSID`, `PASSWORD`, `NTFY_TOPIC_URL` sau `SENTRY_DSN`.
+2. `gh workflow run release` (sau Actions -> `release` -> Run workflow). Inlocuieste
+   doar `config.bin` din release-ul curent.
+3. Repornesti placa. Vine "Am primit config nou" (pe topicul vechi).
+4. **Abia acum** schimbi parola in router. Placa tine si reteaua veche, si pe cea noua.
+
+Daca parola s-a schimbat inainte ca placa sa ia config-ul, nu mai are cum sa-l
+descarce: trebuie USB. `mise run config` suprascrie secretele din GitHub cu ce e in
+`.env`, asa ca tine `.env` la zi inainte sa-l rulezi.
+
 Release-urile sunt publice: config-ul e criptat, firmware-ul nu contine secrete.
 TLS nu verifica certificatul, doar semnaturile conteaza: cineva din mijloc poate
-bloca un update, nu il poate falsifica.
+bloca un update, nu il poate falsifica. Din acelasi motiv poate vedea ce trimite
+placa la Sentry.
+
+## Telemetrie (Sentry)
+
+Activa doar daca exista `SENTRY_DSN` in config.
+
+- **crash-uri**, inclusiv resetari de watchdawg, cu versiunea care a picat si ultimele
+  linii de log dinainte
+- **erori**: fiecare `log::error!` (repetitiile o singura data, max 20 intre doua pulsuri)
+- **puls**: un check-in la 4 ore (`PULS_ORE` in `src/telemetrie.rs`). Sentry anunta cand
+  lipseste.
+
+Pentru simboluri in CI: secretul `SENTRY_AUTH_TOKEN` si variabilele `SENTRY_ORG`,
+`SENTRY_PROJECT`.
 
 ### Watchdawgs si crash-uri
 

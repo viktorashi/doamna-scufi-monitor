@@ -1,8 +1,12 @@
 # Publishes what the ESP pulls at boot: the firmware, its signed manifest and the
-# encrypted config built from the repository secrets. Run it by hand after
-# changing a secret or pushing code.
+# encrypted config built from the repository secrets. Runs on every merge into
+# main. After changing only a secret, run it by hand: that replaces just the
+# config of the current version.
 name: release
 on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +15,12 @@ permissions:
 concurrency: release
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: ci
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -23,35 +32,52 @@ jobs:
           fetch-depth: 0
       - uses: jdx/mise-action@v5
         with:
-          # Keep equal to min_version in mise.toml.
           version: 2026.11.7
       - run: mise run setup-esp
-      - run: mise x -- cargo host-test
-      - run: mise x -- cargo clippy --release -- -D warnings
-      - name: Build and seal
+      - name: Version
+        run: |
+          echo "VERSION=$(git rev-list --count HEAD)" >>"$GITHUB_ENV"
+          mkdir out
+      - name: Build firmware
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+              echo "EXISTA=1" >>"$GITHUB_ENV"
+          else
+              FIRMWARE_VERSION=$VERSION mise x -- cargo build --release
+              mise x -- espflash save-image --chip esp32 "$ELF" out/firmware.bin
+              # Only for decoding backtraces of this exact build.
+              cp "$ELF" out/firmware.elf
+          fi
+      - name: Seal
         env:
           SSID: ${{ secrets.SSID }}
           PASSWORD: ${{ secrets.PASSWORD }}
           NTFY_TOPIC_URL: ${{ secrets.NTFY_TOPIC_URL }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
           ESP_CONFIG_PUBKEY: ${{ vars.ESP_CONFIG_PUBKEY }}
         run: |
-          export FIRMWARE_VERSION=$(git rev-list --count HEAD)
-          echo "VERSION=$FIRMWARE_VERSION" >>"$GITHUB_ENV"
-          mkdir out
-          mise x -- cargo build --release
-          mise x -- espflash save-image --chip esp32 "$ELF" out/firmware.bin
-          # Only for decoding backtraces of this exact build.
-          cp "$ELF" out/firmware.elf
           seal() {
               printenv SIGNING_KEY | openssl pkey -outform DER | tail -c 32 |
                   mise x -- cargo sigilare "$@"
           }
-          seal manifest "$FIRMWARE_VERSION" out/firmware.bin out/manifest.bin
+          if [ -f out/firmware.bin ]; then
+              seal manifest "$VERSION" out/firmware.bin out/manifest.bin
+          fi
           seal config "$(date +%s)" out/config.bin
+      - name: Upload debug symbols to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: |
+          if [ -n "$SENTRY_AUTH_TOKEN" ] && [ -f out/firmware.elf ]; then
+              mise x -- sentry-cli debug-files upload --include-sources out/firmware.elf
+          fi
       - name: Publish
         run: |
-          gh release view "v$VERSION" >/dev/null 2>&1 ||
-              gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes ""
+          [ -n "${EXISTA:-}" ] ||
+              gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "v$VERSION" --notes ""
           gh release upload "v$VERSION" out/* --clobber
-          gh release edit "v$VERSION" --latest
+          # Visible only once every file is there.
+          gh release edit "v$VERSION" --draft=false --latest

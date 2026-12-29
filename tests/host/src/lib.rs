@@ -7,6 +7,10 @@ mod pachet;
 #[cfg(test)]
 #[path = "../../../src/retry_after.rs"]
 mod retry_after;
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../../src/sentry.rs"]
+mod sentry;
 
 #[cfg(test)]
 mod tests {
@@ -46,7 +50,7 @@ mod tests {
     #[test]
     fn a_sealed_config_opens_only_with_both_keys_and_untouched() {
         use super::pachet::{Config, PLIC_MAX, deschide_config, sigileaza_config};
-        let config = Config::noua("retea", "pa\"ro\\la", "http://ntfy.sh/topic_1").unwrap();
+        let config = Config::noua("retea", "pa\"ro\\la", "http://ntfy.sh/topic_1", "https://k@h.example/1").unwrap();
         let semnare = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
         let publica = semnare.verifying_key().to_bytes();
         let secret = [2; 32];
@@ -76,6 +80,42 @@ mod tests {
         assert_eq!(Manifest::deschide(&date, &publica), Some(manifest));
         date[5] ^= 1;
         assert_eq!(Manifest::deschide(&date, &publica), None);
+    }
+
+    #[test]
+    fn sentry_envelopes_are_valid_json_with_the_crashed_version() {
+        use super::sentry::{Context, Dsn, crash, eroare, puls};
+        let dsn = Dsn::parse("https://cheie@o1.ingest.example/42").unwrap();
+        let mut adresa = String::new();
+        dsn.adresa(&mut adresa).unwrap();
+        assert_eq!(adresa, "https://o1.ingest.example/api/42/envelope/");
+        assert!(Dsn::parse("https://o1.ingest.example/42").is_none());
+
+        let context = Context { placa: "ab", versiune: 9, uptime_s: 1, heap_liber: 2 };
+        let linii = |plic: &str| -> Vec<serde_json::Value> {
+            plic.lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+        };
+
+        let mut plic = String::new();
+        eroare(&mut plic, "1", &context, "ghilimele \" si \\ si \t").unwrap();
+        assert_eq!(linii(&plic)[2]["message"]["formatted"], "ghilimele \" si \\ si \t");
+
+        plic.clear();
+        crash(&mut plic, "1", &context, "fw 7 backtrace: 0x2 0x1\npanicked", "a\nb").unwrap();
+        let eveniment = &linii(&plic)[2];
+        assert_eq!(eveniment["release"], "fw@7");
+        let exceptie = &eveniment["exception"]["values"][0];
+        assert_eq!(exceptie["value"], "panicked");
+        assert_eq!(exceptie["stacktrace"]["frames"][0]["instruction_addr"], "0x1");
+        assert_eq!(eveniment["breadcrumbs"]["values"][1]["message"], "b");
+
+        plic.clear();
+        crash(&mut plic, "1", &context, "fw 7 resetat de watchdawg: X", "").unwrap();
+        assert_eq!(linii(&plic)[2]["exception"]["values"][0]["value"], "resetat de watchdawg: X");
+
+        plic.clear();
+        puls(&mut plic, "1", "ab", 4).unwrap();
+        assert_eq!(linii(&plic)[2]["monitor_config"]["schedule"]["value"], 4);
     }
 }
 
