@@ -15,7 +15,7 @@ _.source = "./export-esp.sh"
 
 [tasks.setup-esp]
 description = "Install the custom `esp` Rust toolchain and Xtensa tools via espup"
-run = "espup install --targets esp32 --export-file /dev/null"
+run = "espup install --targets esp32 --toolchain-version 1.100.0.0 --export-file /dev/null"
 
 [tasks.attach-esp]
 run = "espflash monitor --no-reset --elf target/xtensa-esp32-none-elf/debug/doamna-scufileasa-proiect-esp32"

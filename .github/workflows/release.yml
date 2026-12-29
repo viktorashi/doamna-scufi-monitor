@@ -1,0 +1,52 @@
+# Publishes what the ESP pulls at boot: the firmware, its signed manifest and the
+# encrypted config built from the repository secrets. Run it by hand after
+# changing a secret or pushing code.
+name: release
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ELF: target/xtensa-esp32-none-elf/release/doamna-scufileasa-proiect-esp32
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The firmware version is the commit count.
+          fetch-depth: 0
+      - uses: jdx/mise-action@v5
+      - run: mise run setup-esp
+      - run: mise x -- cargo host-test
+      - run: mise x -- cargo clippy --release -- -D warnings
+      - name: Build and seal
+        env:
+          SSID: ${{ secrets.SSID }}
+          PASSWORD: ${{ secrets.PASSWORD }}
+          NTFY_TOPIC_URL: ${{ secrets.NTFY_TOPIC_URL }}
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          ESP_CONFIG_PUBKEY: ${{ vars.ESP_CONFIG_PUBKEY }}
+        run: |
+          export FIRMWARE_VERSION=$(git rev-list --count HEAD)
+          echo "VERSION=$FIRMWARE_VERSION" >>"$GITHUB_ENV"
+          mkdir out
+          mise x -- cargo build --release
+          mise x -- espflash save-image --chip esp32 "$ELF" out/firmware.bin
+          seal() {
+              printenv SIGNING_KEY | openssl pkey -outform DER | tail -c 32 |
+                  mise x -- cargo sigilare "$@"
+          }
+          seal manifest "$FIRMWARE_VERSION" out/firmware.bin out/manifest.bin
+          seal config "$(date +%s)" out/config.bin
+      - name: Publish
+        run: |
+          gh release view "v$VERSION" >/dev/null 2>&1 ||
+              gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes ""
+          gh release upload "v$VERSION" out/* --clobber
+          gh release edit "v$VERSION" --latest
