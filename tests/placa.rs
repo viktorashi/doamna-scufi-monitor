@@ -21,6 +21,7 @@ use esp_hal::{
     timer::timg::{TimerGroup, Wdt},
 };
 use esp_radio::wifi::{WifiController, scan::ScanConfig};
+use portable_atomic::AtomicU32;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
@@ -34,13 +35,12 @@ const ASTEPTAT: [&str; 4] = [
 
 /// Hangs done so far. Kept across resets, zeroed by power-on.
 #[esp_hal::ram(unstable(rtc_fast, persistent))]
-static mut PASUL: u32 = 0;
+static PASUL: AtomicU32 = AtomicU32::new(0);
 
 static RAPORT_PRIMIT: AtomicBool = AtomicBool::new(false);
 
 fn pasul() -> usize {
-    // SAFETY: single core, and only `main`'s future writes it.
-    unsafe { PASUL as usize }
+    PASUL.load(Ordering::Relaxed) as usize
 }
 
 #[panic_handler]
@@ -123,8 +123,7 @@ async fn verifica_hardware(placa: Placa) {
 }
 
 fn blocheaza(pas: usize) {
-    // SAFETY: see `pasul`.
-    unsafe { PASUL = pas as u32 + 1 };
+    PASUL.store(pas as u32 + 1, Ordering::Relaxed);
     #[allow(clippy::empty_loop, reason = "hanging is the point")]
     match pas {
         // The executor is stuck.

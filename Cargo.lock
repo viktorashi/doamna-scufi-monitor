@@ -622,6 +622,7 @@ dependencies = [
  "esp-rtos",
  "heapless 0.9.4",
  "log",
+ "portable-atomic",
  "reqwless",
  "sequential-storage",
  "sha2 0.11.3",

@@ -6,21 +6,23 @@ use core::{
 use embassy_time::{Duration, Timer};
 use esp_backtrace::Backtrace;
 use esp_hal::{rtc_cntl::SocResetReason, system::reset_reason};
-use heapless::String;
+use heapless::{String, Vec};
+use portable_atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
 
 use crate::VERSIUNE;
 
 const CAPACITATE: usize = 512;
 
 // RTC memory survives a software reset (not a power cut), and writing it from a
-// panic handler is far safer than writing flash.
+// panic handler is far safer than writing flash. Atomics only to share it without
+// `unsafe`: there is one writer at a time, so relaxed ordering is enough.
 #[esp_hal::ram(unstable(rtc_fast, persistent))]
-static mut BUFFER: [u8; CAPACITATE] = [0; CAPACITATE];
+static BUFFER: [AtomicU8; CAPACITATE] = [const { AtomicU8::new(0) }; CAPACITATE];
 #[esp_hal::ram(unstable(rtc_fast, persistent))]
-static mut LUNGIME: u32 = 0;
+static LUNGIME: AtomicU32 = AtomicU32::new(0);
 /// The version that was running before this boot, for resets without a panic.
 #[esp_hal::ram(unstable(rtc_fast, persistent))]
-static mut ULTIMA_VERSIUNE: u32 = 0;
+static ULTIMA_VERSIUNE: AtomicU32 = AtomicU32::new(0);
 
 /// The report was not delivered and should be offered again.
 #[derive(Debug)]
@@ -44,22 +46,20 @@ struct Scriitor;
 
 impl Write for Scriitor {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        // SAFETY: only the panic handler writes, on the single core in use.
-        unsafe {
-            let inceput = LUNGIME as usize;
-            let n = text.len().min(CAPACITATE - inceput);
-            let destinatie = (&raw mut BUFFER).cast::<u8>().add(inceput);
-            destinatie.copy_from_nonoverlapping(text.as_ptr(), n);
-            LUNGIME += n as u32;
+        let inceput = LUNGIME.load(Relaxed) as usize;
+        let libere = BUFFER.get(inceput..).unwrap_or_default();
+        for (celula, byte) in libere.iter().zip(text.bytes()) {
+            celula.store(byte, Relaxed);
         }
+        let n = text.len().min(libere.len());
+        LUNGIME.store((inceput + n) as u32, Relaxed);
         Ok(())
     }
 }
 
 pub fn salveaza_si_reporneste(info: &PanicInfo) -> ! {
     log::error!("{info}");
-    // SAFETY: nothing else runs once we are panicking.
-    unsafe { LUNGIME = 0 };
+    LUNGIME.store(0, Relaxed);
     // Which firmware crashed: after a rollback another one reads the report.
     // The backtrace next: an exception message alone can fill the buffer.
     let _ = write!(Scriitor, "fw {VERSIUNE} backtrace:");
@@ -75,14 +75,11 @@ pub fn salveaza_si_reporneste(info: &PanicInfo) -> ! {
 pub fn noteaza_resetarea() {
     use SocResetReason::*;
 
-    // SAFETY: main runs alone this early, apart from a panic that never returns.
-    let anterioara = unsafe { ULTIMA_VERSIUNE };
-    unsafe { ULTIMA_VERSIUNE = VERSIUNE };
+    let anterioara = ULTIMA_VERSIUNE.swap(VERSIUNE, Relaxed);
     if let Some(motiv @ (CoreMwdt0 | CoreMwdt1 | CoreRtcWdt | CpuMwdt0 | Cpu0RtcWdt | SysRtcWdt)) =
         reset_reason()
     {
-        // SAFETY: as above.
-        unsafe { LUNGIME = 0 };
+        LUNGIME.store(0, Relaxed);
         let _ = write!(Scriitor, "fw {anterioara} resetat de watchdawg: {motiv:?}");
     }
 }
@@ -96,17 +93,19 @@ pub async fn raporteaza_crash(raportor: impl RaportorCrash) {
         Timer::after(Duration::from_secs(pauza)).await;
         pauza = (pauza * 2).min(600);
     }
-    // SAFETY: the only other writer is the panic handler, which never returns.
-    unsafe { LUNGIME = 0 };
+    LUNGIME.store(0, Relaxed);
 }
 
 fn raport() -> Option<String<CAPACITATE>> {
-    // SAFETY: the only writers are `noteaza_resetarea`, which ran before, and the
-    // panic handler, which never returns.
-    let (buffer, lungime) = unsafe { ((&raw const BUFFER).read(), LUNGIME as usize) };
-    let bytes = buffer.get(..lungime).filter(|bytes| !bytes.is_empty())?;
+    let lungime = LUNGIME.load(Relaxed) as usize;
+    let bytes: Vec<u8, CAPACITATE> = BUFFER
+        .get(..lungime)
+        .filter(|celule| !celule.is_empty())?
+        .iter()
+        .map(|celula| celula.load(Relaxed))
+        .collect();
     // Truncation can split a multi-byte character.
-    let valid = match core::str::from_utf8(bytes) {
+    let valid = match core::str::from_utf8(&bytes) {
         Ok(text) => text,
         Err(err) => core::str::from_utf8(&bytes[..err.valid_up_to()]).ok()?,
     };
