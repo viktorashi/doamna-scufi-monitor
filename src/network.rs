@@ -1,5 +1,3 @@
-//! Wi-Fi association, reconnects, and the Embassy IP stack.
-
 use embassy_executor::Spawner;
 use embassy_net::{Config as NetConfig, Runner, Stack, StackResources};
 use embassy_time::{Duration, Timer, with_timeout};

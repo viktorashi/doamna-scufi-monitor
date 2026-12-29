@@ -1,5 +1,3 @@
-//! Pressure plate states and their stored form.
-
 use sequential_storage::map::{SerializationError, Value};
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]

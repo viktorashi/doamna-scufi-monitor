@@ -1,6 +1,7 @@
 #![no_std]
 
 mod buton_sos;
+mod coada;
 mod eveniment;
 mod http;
 mod network;
@@ -15,6 +16,7 @@ mod retry_after;
 mod storage;
 
 pub use buton_sos::ButonSOS;
+pub use coada::Coada;
 pub use eveniment::{Eveniment, Severitate};
 pub use notifier::{DebugNotifier, Notifier};
 pub use ntfy::{NtfyConfig, NtfyNotifier};

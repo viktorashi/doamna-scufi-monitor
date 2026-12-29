@@ -11,7 +11,6 @@ idiomatic_version_file_enable_tools = ["node", "python"]
 "github:esp-rs/espup" = "0.19.0"
 
 [env]
-# Parameterized wrapper around the espup-installed Xtensa clang/gcc toolchains.
 _.source = "./export-esp.sh"
 
 [tasks.setup-esp]

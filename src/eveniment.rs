@@ -1,5 +1,3 @@
-//! What can be reported, with its message and severity.
-
 use crate::Pozitie;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -16,6 +14,10 @@ pub enum Eveniment {
 }
 
 impl Eveniment {
+    pub const fn intrerupe(self) -> bool {
+        matches!(self, Self::Sos)
+    }
+
     pub const fn mesaj(self) -> &'static str {
         match self {
             Self::Pozitie(Pozitie::Liber) => "Presul e liber",

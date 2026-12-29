@@ -1,5 +1,3 @@
-//! Persists the last position in the default `nvs` flash partition.
-
 use embassy_embedded_hal::adapter::BlockingAsync;
 use esp_bootloader_esp_idf::partitions::{
     FlashRegion, PARTITION_TABLE_MAX_LEN, PartitionEntry, read_partition_table,
@@ -55,8 +53,8 @@ impl<'d> PozitieStorage<'d> {
         )
     }
 
-    /// Returns None when no position has been stored yet (or after resetting a
-    /// partition with foreign data from an older firmware).
+    // Older firmware leaves foreign data in nvs, which would also make every
+    // later write fail, so erase it instead of panicking.
     pub(crate) async fn read_last_pozitie(&mut self) -> Option<Pozitie> {
         let mut buffer = [0u8; 16];
         match self

@@ -1,8 +1,8 @@
-//! Where events get reported.
-
 use crate::{Eveniment, Severitate};
 
 pub trait Notifier {
+    /// Must be safe to cancel: an urgent event drops the future midway and it
+    /// gets called again later.
     fn notify(&self, eveniment: Eveniment) -> impl core::future::Future<Output = ()>;
 }
 

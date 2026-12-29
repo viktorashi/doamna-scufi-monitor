@@ -1,30 +1,23 @@
-//! Queue notifications for an async sender, applying backpressure when full.
-
 use embassy_executor::Spawner;
 use embassy_net::Stack;
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
 use embassy_time::{Duration, Timer};
 use esp_hal::peripherals::WIFI;
 use heapless::String;
 use static_cell::StaticCell;
 
 use crate::{
-    DebugNotifier, Eveniment, Notifier, Severitate, http, network, ntfy_probe,
+    Eveniment, Notifier, Severitate, http, network, ntfy_probe,
     ntfy_sdk_core::{self, Notification, Priority},
 };
 
-const QUEUE_CAPACITY: usize = 8;
 const WIFI_HEAP_SIZE: usize = 36 * 1024;
 const INITIAL_RETRY_SECONDS: u64 = 5;
 const MAX_RETRY_SECONDS: u64 = 60;
 const PROBE_ATTEMPTS: u8 = 3;
 const PROBE_RETRY_INTERVAL: Duration = Duration::from_secs(3);
 
-static NOTIFICATIONS: Channel<CriticalSectionRawMutex, Notification<'static>, QUEUE_CAPACITY> =
-    Channel::new();
 static WIFI_HEAP_INITIALIZED: StaticCell<()> = StaticCell::new();
 
-/// Read and validate the ntfy configuration only where this macro is used.
 #[macro_export]
 macro_rules! ntfy_config {
     () => {{
@@ -40,7 +33,6 @@ macro_rules! ntfy_config {
     }};
 }
 
-/// Compile-time configuration supplied by `ntfy_config!()`.
 pub struct NtfyConfig {
     ssid: &'static str,
     password: &'static str,
@@ -106,51 +98,40 @@ impl NtfyConfig {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct NtfyNotifier;
+pub struct NtfyNotifier {
+    client: http::Client<'static>,
+    topic_url: &'static str,
+}
 
 impl NtfyNotifier {
-    /// Starts Wi-Fi and the sender after the application has started the RTOS.
+    /// Starts Wi-Fi after the application has started the RTOS.
     pub async fn start(wifi: WIFI<'static>, spawner: Spawner, config: NtfyConfig) -> Self {
         WIFI_HEAP_INITIALIZED.init(());
         // The radio needs additional heap; register this region only once.
         esp_alloc::heap_allocator!(size: WIFI_HEAP_SIZE);
         let stack = network::start(wifi, spawner, config.ssid, config.password).await;
         probe_topic(stack, config.topic_url).await;
-        spawner
-            .spawn(send_notifications(stack, config.topic_url).expect("ntfy task already running"));
-        Self
-    }
-
-    async fn enqueue(self, message: &'static str, priority: Priority) {
-        NOTIFICATIONS
-            .send(Notification::new(message, priority))
-            .await;
+        Self {
+            client: http::Client::new(stack),
+            topic_url: config.topic_url,
+        }
     }
 }
 
 impl Notifier for NtfyNotifier {
     async fn notify(&self, eveniment: Eveniment) {
-        DebugNotifier.notify(eveniment).await;
         let priority = match eveniment.severitate() {
             Severitate::Info => Priority::Min,
             Severitate::Atentie => Priority::High,
             Severitate::Urgent => Priority::Max,
         };
-        self.enqueue(eveniment.mesaj(), priority).await;
-    }
-}
-
-#[embassy_executor::task]
-async fn send_notifications(stack: Stack<'static>, topic_url: &'static str) -> ! {
-    let client = http::Client::new(stack);
-    loop {
-        let notification = NOTIFICATIONS.receive().await;
+        let notification = Notification::new(eveniment.mesaj(), priority);
         let mut retry_seconds = INITIAL_RETRY_SECONDS;
         loop {
-            match client
+            match self
+                .client
                 .post(
-                    topic_url,
+                    self.topic_url,
                     notification.message().as_bytes(),
                     &[notification.priority_header()],
                 )
@@ -158,7 +139,7 @@ async fn send_notifications(stack: Stack<'static>, topic_url: &'static str) -> !
             {
                 Ok(()) => {
                     log::info!("ntfy notification accepted");
-                    break;
+                    return;
                 }
                 Err(error) => {
                     let delay = match error {

@@ -1,6 +1,3 @@
-//! Small, allocation-free types for the ntfy HTTP API.
-
-/// ntfy priorities, from silent/minimum to urgent/maximum.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Priority {
@@ -13,7 +10,6 @@ pub enum Priority {
 }
 
 impl Priority {
-    /// Numeric value expected by ntfy's `Priority` HTTP header.
     pub const fn as_header_value(self) -> &'static str {
         // Priorities are contiguous from 1 to 5; these are their text forms.
         const VALUES: [&str; 5] = ["1", "2", "3", "4", "5"];
@@ -21,7 +17,6 @@ impl Priority {
     }
 }
 
-/// A text notification with a valid ntfy priority.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Notification<'a> {
     message: &'a str,
@@ -41,7 +36,6 @@ impl<'a> Notification<'a> {
         self.priority
     }
 
-    /// The HTTP header for this notification's priority.
     pub const fn priority_header(self) -> (&'static str, &'static str) {
         ("Priority", self.priority.as_header_value())
     }

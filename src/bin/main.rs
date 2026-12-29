@@ -13,7 +13,7 @@
 
 use doamna_scufileasa_proiect_esp32::*;
 use embassy_executor::Spawner;
-use embassy_futures::join::join;
+use embassy_futures::join::join3;
 use embassy_time::Duration;
 use esp_backtrace as _;
 use esp_hal::{
@@ -81,13 +81,14 @@ async fn main(spawner: Spawner) -> ! {
     // let notifier = DebugNotifier;
     let _ = spawner; // unused with DebugNotifier
 
-    let scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, notifier).await;
-    let butonul_sos = ButonSOS::new(buton_sos, notifier);
+    let scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, Coada).await;
+    let butonul_sos = ButonSOS::new(buton_sos, Coada);
 
     let timp_prea_mult_pe_pres = Duration::from_secs(5);
-    join(
+    join3(
         scufileasa.run(presul, timp_prea_mult_pe_pres),
         butonul_sos.run(),
+        Coada.run(notifier),
     )
     .await
     .0

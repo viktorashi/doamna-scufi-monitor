@@ -48,7 +48,6 @@ impl<'d> Client<'d> {
         }
     }
 
-    /// Fetch a response body into the supplied buffer, requiring HTTP 2xx.
     pub async fn get<'b>(&self, url: &str, buffer: &'b mut [u8]) -> Result<&'b [u8], Error> {
         with_timeout(REQUEST_TIMEOUT, self.get_inner(url, buffer))
             .await
@@ -78,7 +77,6 @@ impl<'d> Client<'d> {
             .map_err(Error::Request)
     }
 
-    /// POST bytes with caller-provided headers and require a 2xx response.
     pub async fn post(
         &self,
         url: &str,

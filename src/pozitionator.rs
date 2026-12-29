@@ -1,5 +1,3 @@
-//! The pressure plate state machine.
-
 use embassy_time::{Duration, with_timeout};
 use esp_hal::peripherals::FLASH;
 
@@ -26,7 +24,6 @@ impl<'d, N: Notifier> PozitionatorScufileasa<'d, N> {
         self.pozitie
     }
 
-    /// Follow the pressure plate forever, saving and notifying every change.
     pub async fn run(mut self, mut presul: Pres<'_>, timp_prea_mult: Duration) -> ! {
         loop {
             match self.pozitie {
