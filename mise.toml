@@ -1,7 +1,19 @@
 [settings]
+# rust-toolchain.toml pins `channel = "esp"` (a custom toolchain installed by espup,
+# not standard rustup), so Mise must not manage Rust in this repo.
 disable_tools = ["rust"]
 idiomatic_version_file_enable_tools = ["node", "python"]
 
+[tools]
+# Host CLI tools live here, not in Cargo.toml [dev-dependencies] (which compiles
+# libraries for the no_std ESP32 target and never installs CLI binaries).
+"github:esp-rs/espflash" = "4.7.0"
+"github:esp-rs/espup" = "0.19.0"
+
 [env]
-# espup generates this file; mise loads it when entering the project.
+# Parameterized wrapper around the espup-installed Xtensa clang/gcc toolchains.
 _.source = "./export-esp.sh"
+
+[tasks.setup-esp]
+description = "Install the custom `esp` Rust toolchain and Xtensa tools via espup"
+run = "espup install --targets esp32 --export-file /dev/null"
