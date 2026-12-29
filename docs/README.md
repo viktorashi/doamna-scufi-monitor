@@ -99,6 +99,21 @@ xtensa-esp32-elf-addr2line -pfiaC -e firmware.elf 0x4011...
 
 Un task care doar asteapta la nesfarsit (deadlock) nu e detectat: executorul merge.
 
+### Placa noua / test pe placa
+
+Bagi placa pe USB si:
+
+```sh
+cargo test-esp
+```
+
+Verifica partitiile, cheia ESP, pinii, radioul si cele patru blocaje prinse de
+watchdawgs (cu rapoartele lor), apoi pune aplicatia la loc. Cam doua minute.
+Nu sterge cheile sau config-ul. Daca sunt mai multe placi conectate, alege cu
+`ESPFLASH_PORT=/dev/ttyUSB1`.
+
+Nu verifica butonul si presul apasate de un om.
+
 ### Boardul in sine
 
 ```bash

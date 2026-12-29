@@ -24,6 +24,15 @@ sigilare = [
   "build-std=std",
   "--",
 ]
+# Board acceptance test, needs the ESP32 on USB; see tests/placa.rs.
+test-esp = [
+  "test",
+  "--release",
+  "--test",
+  "placa",
+  "--config",
+  "target.xtensa-esp32-none-elf.runner='tests/placa.sh'",
+]
 # This project rebuilds core for ESP32; host tests need a matching host std.
 host-test = [
   "test",

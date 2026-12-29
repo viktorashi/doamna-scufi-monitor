@@ -2,6 +2,18 @@
 
 extern crate alloc;
 
+/// The GPIOs of the pressure plate and the SOS button, in this order. Change them
+/// here: the application and the board test both use this.
+///
+/// Test setup for now (GPIO0 is the BOOT button); the real plate will likely use
+/// one of GPIO4, GPIO18, GPIO21 or GPIO27.
+#[macro_export]
+macro_rules! pini {
+    ($peripherals:ident) => {
+        ($peripherals.GPIO18, $peripherals.GPIO0)
+    };
+}
+
 mod actualizare;
 mod buton_sos;
 mod cfg_layout;
