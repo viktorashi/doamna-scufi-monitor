@@ -22,11 +22,16 @@ pub struct Config {
     pub ssid: String<32>,
     pub parola: String<64>,
     pub ntfy: String<200>,
+    /// Empty without telemetry.
+    pub sentry: String<128>,
 }
 
 impl Config {
     /// `None` if a field is too long or the topic URL is not `http://host/topic`.
-    pub fn noua(ssid: &str, parola: &str, ntfy: &str) -> Option<Self> {
+    pub fn noua(ssid: &str, parola: &str, ntfy: &str, sentry: &str) -> Option<Self> {
+        if !(sentry.is_empty() || sentry.starts_with("https://")) || sentry.contains('\0') {
+            return None;
+        }
         let (host, topic) = ntfy.strip_prefix("http://")?.split_once('/')?;
         let host_ok = !host.is_empty()
             && host
@@ -44,6 +49,7 @@ impl Config {
             ssid: ssid.try_into().ok()?,
             parola: parola.try_into().ok()?,
             ntfy: ntfy.try_into().ok()?,
+            sentry: sentry.try_into().ok()?,
         })
     }
 }
@@ -73,7 +79,16 @@ pub fn sigileaza_config(
     let publica = PublicKey::from(&efemera);
     let comun = efemera.diffie_hellman(&PublicKey::from(*esp));
 
-    let parti = [&config.ssid[..], &config.parola[..], &config.ntfy[..]];
+    let parti = [
+        &config.ssid[..],
+        &config.parola[..],
+        &config.ntfy[..],
+        &config.sentry[..],
+    ];
+    let text: usize = parti.iter().map(|parte| parte.len() + 1).sum();
+    if ANTET + text + TAG + SEMNATURA > PLIC_MAX {
+        return None;
+    }
     let mut capat = ANTET;
     for (index, parte) in parti.iter().enumerate() {
         if index > 0 {
@@ -143,7 +158,13 @@ pub fn deschide_config(
     .ok()?;
 
     let mut parti = core::str::from_utf8(text).ok()?.split('\0');
-    let config = Config::noua(parti.next()?, parti.next()?, parti.next()?)?;
+    // Configs sealed before telemetry have no fourth part.
+    let config = Config::noua(
+        parti.next()?,
+        parti.next()?,
+        parti.next()?,
+        parti.next().unwrap_or_default(),
+    )?;
     Some((versiune, config))
 }
 

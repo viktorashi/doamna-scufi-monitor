@@ -17,6 +17,15 @@ pub struct Chei {
     pub semnare: Option<[u8; 32]>,
 }
 
+impl Chei {
+    /// Short public name of this board, from its public key.
+    pub fn placa(&self) -> [u8; 4] {
+        let publica = PublicKey::from(&StaticSecret::from(self.secret));
+        let [a, b, c, d, ..] = publica.to_bytes();
+        [a, b, c, d]
+    }
+}
+
 /// Generates the config decryption key on first boot and prints the public keys.
 /// Failures are only logged: the buttons must work without any keys.
 pub fn pregateste_chei(
@@ -55,12 +64,12 @@ pub fn pregateste_chei(
     };
     let semnare = citeste(&mut cfg, CHEIE_SEMNARE, b"SCS1");
 
-    // `error` because release builds drop lower levels and the mise task reads this.
+    // Not logged: the mise task reads this, and it is not an error to report.
     let publica = PublicKey::from(&StaticSecret::from(secret));
-    log::error!("CHEIE_PUBLICA_ESP={}", Hex(publica.as_bytes()));
+    esp_println::println!("CHEIE_PUBLICA_ESP={}", Hex(publica.as_bytes()));
     match semnare {
-        Some(cheie) => log::error!("CHEIE_PUBLICA_SEMNARE={}", Hex(&cheie)),
-        None => log::error!("CHEIE_PUBLICA_SEMNARE=lipsa"),
+        Some(cheie) => esp_println::println!("CHEIE_PUBLICA_SEMNARE={}", Hex(&cheie)),
+        None => esp_println::println!("CHEIE_PUBLICA_SEMNARE=lipsa"),
     }
     Some(Chei { secret, semnare })
 }

@@ -83,6 +83,40 @@ impl Descarcator {
         self.stack.wait_config_up().await;
     }
 
+    pub async fn posteaza(&mut self, url: &str, auth: &str, corp: &[u8]) -> Result<(), Eroare> {
+        let Buffere {
+            tls_citire,
+            tls_scriere,
+            antet,
+            tcp,
+            ..
+        } = &mut self.buffere;
+        let tcp = TcpClient::new(self.stack, tcp);
+        let dns = DnsSocket::new(self.stack);
+        let rng = Rng::new();
+        let seed = (u64::from(rng.random()) << 32) | u64::from(rng.random());
+        let tls = TlsConfig::new(seed, tls_citire, tls_scriere, TlsVerify::None);
+        let mut client = HttpClient::new_with_tls(&tcp, &dns, tls);
+        let headers = [("X-Sentry-Auth", auth), ("User-Agent", "doamna-scufi")];
+
+        with_timeout(TIMEOUT, async {
+            let mut request = client
+                .request(Method::POST, url)
+                .await
+                .map_err(Eroare::Retea)?
+                .headers(&headers)
+                .body(corp);
+            let response = request.send(antet).await.map_err(Eroare::Retea)?;
+            if response.status.is_successful() {
+                Ok(())
+            } else {
+                Err(Eroare::Status(response.status.0))
+            }
+        })
+        .await
+        .map_err(|_| Eroare::Timeout)?
+    }
+
     /// GET `url`, following redirects, and hand the body over in chunks.
     pub async fn descarca(
         &mut self,

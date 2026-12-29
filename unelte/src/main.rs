@@ -30,8 +30,13 @@ fn main() {
     let argumente: Vec<String> = env::args().skip(1).collect();
     match argumente.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["config", versiune, iesire] => {
-            let config = pachet::Config::noua(&var("SSID"), &var("PASSWORD"), &var("NTFY_TOPIC_URL"))
-                .expect("invalid SSID, PASSWORD or NTFY_TOPIC_URL (http://host/topic)");
+            let config = pachet::Config::noua(
+                &var("SSID"),
+                &var("PASSWORD"),
+                &var("NTFY_TOPIC_URL"),
+                &env::var("SENTRY_DSN").unwrap_or_default(),
+            )
+            .expect("invalid SSID, PASSWORD, NTFY_TOPIC_URL (http://host/topic) or SENTRY_DSN");
             let mut efemera = [0; 32];
             getrandom::fill(&mut efemera).expect("system randomness");
             let mut plic = [0; pachet::PLIC_MAX];

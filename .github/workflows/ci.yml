@@ -1,0 +1,27 @@
+# Every pull request into main must pass this; the release runs it again.
+name: ci
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          # Keep equal to min_version in mise.toml.
+          version: 2026.11.7
+      - run: mise run setup-esp
+      - run: shellcheck mise-tasks/* tests/placa.sh
+      - run: mise x -- cargo fmt --check
+      - run: mise x -- cargo host-test
+      - run: mise x -- cargo clippy --release -- -D warnings
+      # The board test cannot run here, but it must keep compiling.
+      - run: mise x -- cargo clippy --release --test placa -- -D warnings
+      - run: mise x -- cargo build --release

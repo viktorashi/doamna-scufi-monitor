@@ -166,7 +166,7 @@ async fn main(_spawner: Spawner) -> ! {
     let peripherals: Peripherals = esp_hal::init(esp_hal::Config::default());
     let caini = da_drumu_la_caini(peripherals.RTC_TIMER, peripherals.TIMG1);
     noteaza_resetarea();
-    esp_log::init_uart!(peripherals);
+    porneste_jurnal();
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
     esp_rtos::start(TimerGroup::new(peripherals.TIMG0).timer0);
 

@@ -1,0 +1,138 @@
+//! Sentry envelopes, written by hand: there is no SDK for this target. Kept free
+//! of hardware so the host tests cover it.
+
+use core::fmt::{self, Write};
+
+/// `https://KEY@HOST/PROJECT`
+pub struct Dsn<'a> {
+    pub cheie: &'a str,
+    host: &'a str,
+    proiect: &'a str,
+}
+
+impl<'a> Dsn<'a> {
+    pub fn parse(dsn: &'a str) -> Option<Self> {
+        let (cheie, rest) = dsn.strip_prefix("https://")?.split_once('@')?;
+        let (host, proiect) = rest.split_once('/')?;
+        let ok = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_graphic() && c != b'/');
+        (ok(cheie) && ok(host) && ok(proiect)).then_some(Self {
+            cheie,
+            host,
+            proiect,
+        })
+    }
+
+    pub fn adresa(&self, out: &mut impl Write) -> fmt::Result {
+        write!(out, "https://{}/api/{}/envelope/", self.host, self.proiect)
+    }
+}
+
+pub struct Context<'a> {
+    pub placa: &'a str,
+    pub versiune: u32,
+    pub uptime_s: u64,
+    pub heap_liber: usize,
+}
+
+/// JSON string contents, without the quotes.
+struct Json<'a, W: Write>(&'a mut W);
+
+impl<W: Write> Write for Json<'_, W> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        text.chars().try_for_each(|c| match c {
+            '"' | '\\' => write!(self.0, "\\{c}"),
+            c if c < ' ' => write!(self.0, "\\u{:04x}", c as u32),
+            c => self.0.write_char(c),
+        })
+    }
+}
+
+fn text(out: &mut impl Write, valoare: &str) -> fmt::Result {
+    out.write_char('"')?;
+    Json(out).write_str(valoare)?;
+    out.write_char('"')
+}
+
+fn antet(out: &mut impl Write, id: &str, context: &Context, versiune: u32) -> fmt::Result {
+    write!(
+        out,
+        "{{\"event_id\":\"{id}\"}}\n{{\"type\":\"event\"}}\n\
+         {{\"event_id\":\"{id}\",\"platform\":\"native\",\"environment\":\"field\",\
+         \"release\":\"fw@{versiune}\",\"tags\":{{\"placa\":\"{}\"}},\
+         \"extra\":{{\"uptime_s\":{},\"heap_liber\":{}}}",
+        context.placa, context.uptime_s, context.heap_liber
+    )
+}
+
+fn urme(out: &mut impl Write, linii: &str) -> fmt::Result {
+    out.write_str(",\"breadcrumbs\":{\"values\":[")?;
+    for (i, linie) in linii.lines().enumerate() {
+        out.write_str(if i == 0 {
+            "{\"message\":"
+        } else {
+            ",{\"message\":"
+        })?;
+        text(out, linie)?;
+        out.write_char('}')?;
+    }
+    out.write_str("]}}\n")
+}
+
+pub fn eroare(out: &mut impl Write, id: &str, context: &Context, mesaj: &str) -> fmt::Result {
+    antet(out, id, context, context.versiune)?;
+    out.write_str(",\"level\":\"error\",\"message\":{\"formatted\":")?;
+    text(out, mesaj)?;
+    out.write_str("}}\n")
+}
+
+/// `raport` is what the panic handler left: `fw N backtrace: 0x.. 0x..` and the
+/// panic message, or one line about a watchdawg reset.
+pub fn crash(
+    out: &mut impl Write,
+    id: &str,
+    context: &Context,
+    raport: &str,
+    inainte: &str,
+) -> fmt::Result {
+    let (prima, rest) = raport.split_once('\n').unwrap_or((raport, ""));
+    let (versiune, prima) = prima
+        .strip_prefix("fw ")
+        .and_then(|r| r.split_once(' '))
+        .and_then(|(v, r)| Some((v.parse().ok()?, r)))
+        .unwrap_or((context.versiune, prima));
+    let (adrese, motiv) = match prima.strip_prefix("backtrace:") {
+        Some(adrese) => (adrese, rest),
+        None => ("", prima),
+    };
+
+    antet(out, id, context, versiune)?;
+    out.write_str(",\"level\":\"fatal\",\"fingerprint\":[\"crash\",")?;
+    text(out, motiv)?;
+    out.write_str("],\"exception\":{\"values\":[{\"type\":\"Crash\",\"value\":")?;
+    text(out, motiv)?;
+    if !adrese.trim().is_empty() {
+        // Sentry wants the oldest frame first.
+        out.write_str(",\"stacktrace\":{\"frames\":[")?;
+        for (i, adresa) in adrese.split_whitespace().rev().enumerate() {
+            let virgula = if i == 0 { "" } else { "," };
+            write!(out, "{virgula}{{\"instruction_addr\":")?;
+            text(out, adresa)?;
+            out.write_char('}')?;
+        }
+        out.write_str("]}")?;
+    }
+    out.write_str("}]}")?;
+    urme(out, inainte)
+}
+
+/// A cron check-in. It also creates or updates the monitor, so Sentry alerts when
+/// the board stays silent for longer than the interval.
+pub fn puls(out: &mut impl Write, id: &str, placa: &str, ore: u64) -> fmt::Result {
+    write!(
+        out,
+        "{{}}\n{{\"type\":\"check_in\"}}\n\
+         {{\"check_in_id\":\"{id}\",\"monitor_slug\":\"placa-{placa}\",\"status\":\"ok\",\
+         \"environment\":\"field\",\"monitor_config\":{{\"schedule\":\
+         {{\"type\":\"interval\",\"value\":{ore},\"unit\":\"hour\"}},\"checkin_margin\":30}}}}\n"
+    )
+}

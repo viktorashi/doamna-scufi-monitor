@@ -56,8 +56,12 @@ esp-backtrace = { version = "0.21.0", features = [
   "esp32",
   "log-04",
 ] }
-esp-log = { version = "0.1.0", features = ["esp32", "log-04"] }
-log = { version = "0.4", features = ["release_max_level_error"] }
+esp-println = { version = "0.19.0", default-features = false, features = [
+  "auto",
+  "critical-section",
+  "esp32",
+] }
+log = { version = "0.4", features = ["release_max_level_info"] }
 # for more networking protocol support see https://crates.io/crates/edge-net
 embassy-executor = { version = "0.10.0", features = ["log"] }
 embassy-time = { version = "0.5.0", features = ["log"] }

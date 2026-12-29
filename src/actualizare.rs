@@ -32,8 +32,7 @@ pub struct Stare {
     pub config: Option<(u64, &'static Config)>,
 }
 
-#[embassy_executor::task]
-pub async fn actualizeaza(mut descarcator: Descarcator, stare: Stare) {
+pub async fn actualizeaza(descarcator: &mut Descarcator, stare: Stare) {
     let Some(semnare) = stare.chei.semnare else {
         return;
     };
@@ -41,12 +40,12 @@ pub async fn actualizeaza(mut descarcator: Descarcator, stare: Stare) {
     for incercare in 1..=INCERCARI {
         let inceput = Instant::now();
         // Separate checks, so a problem with one does not hold back the other.
-        let config = config_nou(&mut descarcator, &stare, &semnare).await;
+        let config = config_nou(descarcator, &stare, &semnare).await;
         if matches!(config, Ok(true)) {
             Coada.notify(Eveniment::ConfigNou).await;
             reporneste().await;
         }
-        let firmware = firmware_nou(&mut descarcator, &stare, &semnare).await;
+        let firmware = firmware_nou(descarcator, &stare, &semnare).await;
         if matches!(firmware, Ok(true)) {
             reporneste().await;
         }

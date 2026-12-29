@@ -15,7 +15,7 @@ export ESP_CONFIG_PUBKEY
 
 amprenta=$(
     {
-        printf '%s\0' "$SSID" "$PASSWORD" "$NTFY_TOPIC_URL" "$ESP_CONFIG_PUBKEY"
+        printf '%s\0' "$SSID" "$PASSWORD" "$NTFY_TOPIC_URL" "${SENTRY_DSN:-}" "$ESP_CONFIG_PUBKEY"
         cat secrete/release-signing.pub
     } | sha256sum | cut -d' ' -f1
 )
@@ -54,6 +54,7 @@ if [ -n "$tinta" ]; then
     espflash write-bin --chip esp32 --non-interactive "$tinta" secrete/config.bin
 fi
 
-for nume in SSID PASSWORD NTFY_TOPIC_URL; do
+for nume in SSID PASSWORD NTFY_TOPIC_URL SENTRY_DSN; do
+    [ -n "${!nume:-}" ] || continue
     printf '%s' "${!nume}" | gh secret set "$nume"
 done

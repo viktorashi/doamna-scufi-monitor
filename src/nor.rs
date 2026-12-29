@@ -1,0 +1,23 @@
+//! The one task that talks to the outside over TLS, so only one session needs
+//! memory at a time: first the updates, then telemetry.
+
+use alloc::string::String;
+use core::fmt::Write;
+
+use crate::{Descarcator, Stare, actualizare::actualizeaza, telemetrie};
+
+#[embassy_executor::task]
+pub async fn nor(
+    mut descarcator: Descarcator,
+    stare: Stare,
+    dsn: Option<&'static str>,
+    inainte: &'static str,
+) {
+    actualizeaza(&mut descarcator, stare).await;
+    let Some(dsn) = dsn else { return };
+    let mut placa = String::new();
+    for byte in stare.chei.placa() {
+        let _ = write!(placa, "{byte:02x}");
+    }
+    telemetrie::ruleaza(descarcator, dsn, placa, inainte).await;
+}

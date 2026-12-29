@@ -617,7 +617,7 @@ dependencies = [
  "esp-backtrace",
  "esp-bootloader-esp-idf",
  "esp-hal",
- "esp-log",
+ "esp-println",
  "esp-radio",
  "esp-rtos",
  "heapless 0.9.4",
@@ -1183,18 +1183,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "esp-log"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46f7e7703084499d1fc41d9c595ba0920c6ddf45e0b1d0c531cdea498925ad2c"
-dependencies = [
- "critical-section",
- "document-features",
- "embedded-io 0.7.1",
- "log",
-]
-
-[[package]]
 name = "esp-metadata-generated"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1229,6 +1217,7 @@ dependencies = [
  "esp-metadata-generated",
  "esp-sync",
  "log",
+ "portable-atomic",
 ]
 
 [[package]]

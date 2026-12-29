@@ -44,9 +44,7 @@ async fn main(spawner: Spawner) -> ! {
     let caini = da_drumu_la_caini(peripherals.RTC_TIMER, peripherals.TIMG1);
     noteaza_resetarea();
 
-    // Keep the logger active in release too so panics still reach serial.
-    // `release_max_level_error` removes lower-level log calls there.
-    esp_log::init_uart!(peripherals);
+    let jurnal_anterior = porneste_jurnal();
 
     // The following pins are used to bootstrap the chip. They are available
     // for use, but check the datasheet of the module for more information on them.
@@ -94,7 +92,13 @@ async fn main(spawner: Spawner) -> ! {
     };
 
     let stack = porneste_retea(peripherals.WIFI, spawner, setari.retele);
-    // Updates need the network, not a particular notifier.
+    // Updates and telemetry need the network, not a particular notifier.
+    let dsn = setari
+        .retele
+        .first()
+        .map(|retea| retea.sentry.as_str())
+        .filter(|dsn| Dsn::parse(dsn).is_some());
+    let mut cu_telemetrie = false;
     if let (Some(stack), Some(chei)) = (stack, chei) {
         let config = setari.versiune.zip(setari.retele.first());
         let stare = Stare {
@@ -103,8 +107,11 @@ async fn main(spawner: Spawner) -> ! {
             chei,
             config,
         };
-        spawner
-            .spawn(actualizeaza(Descarcator::new(stack), stare).expect("updater already running"));
+        cu_telemetrie = dsn.is_some();
+        spawner.spawn(
+            nor(Descarcator::new(stack), stare, dsn, jurnal_anterior)
+                .expect("cloud task already running"),
+        );
     }
 
     // Choose one notifier here.
@@ -126,8 +133,12 @@ async fn main(spawner: Spawner) -> ! {
         scufileasa.run(presul),
         butonul_sos.run(),
         Coada.run(notifier),
-        // Next to the buttons, so a slow or failing delivery never delays them.
-        raporteaza_crash(DebugRaportorCrash),
+        // Without telemetry the report only goes to serial.
+        async {
+            if !cu_telemetrie {
+                raporteaza_crash(DebugRaportorCrash).await;
+            }
+        },
         caini.hraneste(),
     )
     .await
