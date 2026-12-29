@@ -50,7 +50,7 @@ impl<'d, N: Notifier> PozitionatorScufileasa<'d, N> {
             return;
         }
         self.notifier.notify(Eveniment::Pozitie(new_position)).await;
-        self.pozitie = new_position;
         self.storage.save_to_flash(new_position).await;
+        self.pozitie = new_position;
     }
 }
