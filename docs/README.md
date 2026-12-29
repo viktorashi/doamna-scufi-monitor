@@ -20,9 +20,12 @@ cargo host-test
 
 Am nu merge `cargo test` normal fiindca asta ar incearca sa dea build la teste cu targetul hostului de dev,in loc de targetu de `ESP`, deci n-ar rula pe PCu de dev
 
-`partitions.csv` requires a board with at least 2 MiB of flash. Changing the
+`partitions.csv` requires a board with at least 4 MiB of flash. Changing the
 partition layout on an existing board can invalidate stored data; back it up
 before flashing a different layout.
+
+`bootloader/bootloader.bin` has app rollback enabled; rebuild it with
+`bootloader/build.sh` (needs Docker).
 
 ### Boardul in sine
 

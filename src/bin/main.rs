@@ -15,7 +15,6 @@ use doamna_scufileasa_proiect_esp32::*;
 use embassy_executor::Spawner;
 use embassy_futures::join::join3;
 use embassy_time::Duration;
-use esp_backtrace as _;
 use esp_hal::{
     clock::CpuClock,
     gpio::{Input, InputConfig, Pull},
@@ -28,6 +27,11 @@ extern crate alloc;
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
 
+#[panic_handler]
+fn panic(info: &core::panic::PanicInfo) -> ! {
+    salveaza_si_reporneste(info)
+}
+
 #[allow(
     clippy::large_stack_frames,
     reason = "it's not unusual to allocate larger buffers etc. in main"
@@ -37,8 +41,8 @@ async fn main(spawner: Spawner) -> ! {
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
 
-    // Keep the logger active in release too so esp-backtrace can emit panic
-    // reports. `release_max_level_error` removes lower-level log calls there.
+    // Keep the logger active in release too so panics still reach serial.
+    // `release_max_level_error` removes lower-level log calls there.
     esp_log::init_uart!(peripherals);
 
     // The following pins are used to bootstrap the chip. They are available
@@ -61,8 +65,8 @@ async fn main(spawner: Spawner) -> ! {
     //TODO: Butonul de BOOT
     // schimba cu unde o sa fie presul efectiv, asta e doar buton de test
     // alea reale sunt cam (ex. GPIO4, GPIO18, GPIO21, GPIO27)
-    let pin_pres = peripherals.GPIO0;
-    let pin_buton_sos = peripherals.GPIO18;
+    let pin_pres = peripherals.GPIO18;
+    let pin_buton_sos = peripherals.GPIO0;
 
     let butoane_config = InputConfig::default().with_pull(Pull::Up);
 
@@ -81,7 +85,14 @@ async fn main(spawner: Spawner) -> ! {
     // let notifier = DebugNotifier;
     let _ = spawner; // unused with DebugNotifier
 
-    let scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, Coada).await;
+    if let Some(raport) = ia_raport() {
+        DebugRaportorCrash.trimite(&raport).await;
+    }
+    // Wi-Fi and ntfy work at this point, so this image can fetch its replacement.
+    let mut flash = peripherals.FLASH;
+    confirma_firmware(flash.reborrow());
+
+    let scufileasa = PozitionatorScufileasa::new(flash, Coada).await;
     let butonul_sos = ButonSOS::new(buton_sos, Coada);
 
     let timp_prea_mult_pe_pres = Duration::from_secs(5);
