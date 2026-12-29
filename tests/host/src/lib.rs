@@ -91,14 +91,16 @@ mod tests {
 
     #[test]
     fn sentry_envelopes_are_valid_json_with_the_crashed_version() {
-        use super::sentry::{Context, Dsn, crash, eroare, puls};
+        use super::sentry::{Context, Dsn, crash, data_iso, eroare, puls};
+        let data = data_iso("Wed, 30 Dec 2026 23:08:37 GMT").unwrap();
+        assert_eq!(data.as_str(), "2026-12-30T23:08:37Z");
         let dsn = Dsn::parse("https://cheie@o1.ingest.example/42").unwrap();
         let mut adresa = String::new();
         dsn.adresa(&mut adresa).unwrap();
         assert_eq!(adresa, "https://o1.ingest.example/api/42/envelope/");
         assert!(Dsn::parse("https://o1.ingest.example/42").is_none());
 
-        let context = Context { placa: "ab", versiune: 9, uptime_s: 1, heap_liber: 2 };
+        let context = Context { placa: "ab", versiune: 9, uptime_s: 1, heap_liber: 2, pornit: Some(&data) };
         let linii = |plic: &str| -> Vec<serde_json::Value> {
             plic.lines().map(|l| serde_json::from_str(l).unwrap()).collect()
         };
@@ -116,13 +118,18 @@ mod tests {
         assert_eq!(exceptie["value"], "panicked");
         assert_eq!(exceptie["stacktrace"]["frames"][0]["instruction_addr"], "0x1");
         assert_eq!(eveniment["breadcrumbs"]["values"][1]["message"], "b");
+        let sesiune = &linii(&plic)[4];
+        assert_eq!(sesiune["status"], "crashed");
+        assert_eq!(sesiune["attrs"]["release"], "fw@7");
 
         plic.clear();
         crash(&mut plic, "1", &context, "fw 7 resetat de watchdawg: X", "").unwrap();
         assert_eq!(linii(&plic)[2]["exception"]["values"][0]["value"], "resetat de watchdawg: X");
 
         plic.clear();
-        puls(&mut plic, "1", "ab", 4).unwrap();
+        puls(&mut plic, "1", &context, 4).unwrap();
+        assert_eq!(linii(&plic)[4]["started"], "2026-12-30T23:08:37Z");
+        assert_eq!(linii(&plic)[4]["attrs"]["release"], "fw@9");
         assert_eq!(linii(&plic)[2]["monitor_config"]["schedule"]["value"], 4);
     }
 }

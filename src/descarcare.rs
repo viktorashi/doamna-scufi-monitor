@@ -13,6 +13,8 @@ use reqwless::{
     request::{Method, RequestBuilder},
 };
 
+use crate::sentry::data_iso;
+
 const TIMEOUT: Duration = Duration::from_secs(60);
 // github.com/latest -> github.com/<tag> -> the asset host.
 const REDIRECTARI_MAX: usize = 4;
@@ -55,12 +57,21 @@ struct Buffere {
     tcp: Box<TcpClientState<1, 1024, 4096>>,
 }
 
+fn data_raspuns<'a>(
+    mut antete: impl Iterator<Item = (&'a str, &'a [u8])>,
+) -> Option<heapless::String<20>> {
+    let (_, data) = antete.find(|(nume, _)| nume.eq_ignore_ascii_case("Date"))?;
+    data_iso(core::str::from_utf8(data).ok()?)
+}
+
 /// HTTPS without certificate checks: everything downloaded is verified against
 /// our own signature, so TLS only has to get the bytes here. Someone in the
 /// middle can block updates, not forge them.
 pub struct Descarcator {
     stack: Stack<'static>,
     buffere: Buffere,
+    /// From the last reply, see `sentry::data_iso`.
+    pub data: Option<heapless::String<20>>,
 }
 
 impl Descarcator {
@@ -76,7 +87,11 @@ impl Descarcator {
             adresa: String::new(),
             tcp: Box::new(TcpClientState::new()),
         };
-        Self { stack, buffere }
+        Self {
+            stack,
+            buffere,
+            data: None,
+        }
     }
 
     pub async fn asteapta_reteaua(&self) {
@@ -107,6 +122,7 @@ impl Descarcator {
                 .headers(&headers)
                 .body(corp);
             let response = request.send(antet).await.map_err(Eroare::Retea)?;
+            self.data = data_raspuns(response.headers()).or(self.data.take());
             if response.status.is_successful() {
                 Ok(())
             } else {
@@ -153,6 +169,7 @@ impl Descarcator {
                     .await
                     .map_err(|_| Eroare::Timeout)?
                     .map_err(Eroare::Retea)?;
+                self.data = data_raspuns(response.headers()).or(self.data.take());
 
                 if response.status.is_redirection() {
                     let locatie = response

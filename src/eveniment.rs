@@ -29,7 +29,13 @@ impl Eveniment {
             }
             Self::Sos => "SOS! Doamna Scufi a apasat butonul de urgenta",
             Self::ConfigNou => "Am primit config nou si repornesc. Acum poti schimba parola.",
-            Self::FirmwareNou => "Am instalat firmware nou si merge.",
+            Self::FirmwareNou => {
+                concat!(
+                    "Am instalat firmware v",
+                    env!("FIRMWARE_VERSION"),
+                    " si merge."
+                )
+            }
         }
     }
 

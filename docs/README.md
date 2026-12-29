@@ -100,6 +100,9 @@ Activa doar daca exista `SENTRY_DSN` in config.
 - **erori**: fiecare `log::error!` (repetitiile o singura data, max 5 incercari intre doua pulsuri)
 - **puls**: un check-in la 4 ore (`PULS_ORE` in `src/telemetrie.rs`). Sentry anunta cand
   lipseste.
+- **sesiuni**: trimise odata cu pulsul si crash-urile, fara cereri in plus. Din ele ies
+  *adoption* si *crash free rate* in Releases. Adoption e pe ultimele 24h, deci arata
+  versiunea noua dupa ce placa a repornit.
 
 Backtrace-urile apar cu functie, fisier si linie: CI-ul urca `firmware.elf` in Sentry
 (secretul `SENTRY_AUTH_TOKEN`, un Organization Token; variabilele `SENTRY_ORG` si

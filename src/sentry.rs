@@ -35,6 +35,46 @@ pub struct Context<'a> {
     pub versiune: u32,
     pub uptime_s: u64,
     pub heap_liber: usize,
+    /// The time, as last heard from a server: the board has no clock.
+    pub pornit: Option<&'a str>,
+}
+
+/// `Wed, 30 Dec 2026 23:08:37 GMT`, as in an HTTP `Date` header, to RFC 3339.
+pub fn data_iso(data: &str) -> Option<heapless::String<20>> {
+    let mut parti = data.split_ascii_whitespace().skip(1);
+    let (zi, luna, an, ora) = (parti.next()?, parti.next()?, parti.next()?, parti.next()?);
+    let luna = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .iter()
+    .position(|&nume| nume == luna)?
+        + 1;
+    let mut iso = heapless::String::new();
+    write!(iso, "{an}-{luna:02}-{zi}T{ora}Z").ok()?;
+    Some(iso)
+}
+
+/// What release adoption and the crash free rate are counted from. Sent along
+/// with something else, never on its own. Nothing without a known time.
+fn sesiune(
+    out: &mut impl Write,
+    id: &str,
+    context: &Context,
+    versiune: u32,
+    crash: bool,
+) -> fmt::Result {
+    let Some(pornit) = context.pornit else {
+        return Ok(());
+    };
+    let (stare, erori) = if crash { ("crashed", 1) } else { ("exited", 0) };
+    write!(
+        out,
+        "{{\"type\":\"session\"}}\n\
+         {{\"sid\":\"{id}\",\"did\":\"{}\",\"init\":true,\"started\":\"{pornit}\",\
+         \"status\":\"{stare}\",\"errors\":{erori},\
+         \"attrs\":{{\"release\":\"fw@{versiune}\",\"environment\":\"field\"}}}}\n",
+        context.placa
+    )
 }
 
 /// JSON string contents, without the quotes.
@@ -169,17 +209,20 @@ pub fn crash(
         out.write_str("]}")?;
     }
     out.write_str("}]}")?;
-    urme(out, inainte)
+    urme(out, inainte)?;
+    sesiune(out, id, context, versiune, true)
 }
 
 /// A cron check-in. It also creates or updates the monitor, so Sentry alerts when
 /// the board stays silent for longer than the interval.
-pub fn puls(out: &mut impl Write, id: &str, placa: &str, ore: u64) -> fmt::Result {
+pub fn puls(out: &mut impl Write, id: &str, context: &Context, ore: u64) -> fmt::Result {
+    let placa = context.placa;
     write!(
         out,
         "{{}}\n{{\"type\":\"check_in\"}}\n\
          {{\"check_in_id\":\"{id}\",\"monitor_slug\":\"placa-{placa}\",\"status\":\"ok\",\
          \"environment\":\"field\",\"monitor_config\":{{\"schedule\":\
          {{\"type\":\"interval\",\"value\":{ore},\"unit\":\"hour\"}},\"checkin_margin\":30}}}}\n"
-    )
+    )?;
+    sesiune(out, id, context, context.versiune, false)
 }
