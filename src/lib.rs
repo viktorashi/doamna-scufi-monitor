@@ -145,8 +145,9 @@ pub enum Severitate {
     Urgent,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Pozitie {
+    #[default]
     Liber,
     PusaPePres,
     PusaPePresMaiMult,
@@ -161,12 +162,6 @@ impl<'a> Value<'a> for Pozitie {
         let (value, size) = <u8 as Value>::deserialize_from(buffer)?;
         let pozitie = Self::from_stored(value).ok_or(SerializationError::InvalidFormat)?;
         Ok((pozitie, size))
-    }
-}
-
-impl Default for Pozitie {
-    fn default() -> Self {
-        Self::Liber
     }
 }
 
