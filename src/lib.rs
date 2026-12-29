@@ -25,8 +25,6 @@ use sequential_storage::{
     map::{MapConfig, MapStorage, SerializationError, Value},
 };
 
-const PARTITION_OFFSET: u32 = 0x1f0000;
-const PARTITION_SIZE: u32 = 0x10000;
 const POZITIE_KEY: u8 = 0;
 
 type PozitieMap<'a, 'd> =
@@ -46,39 +44,45 @@ impl<'d> PozitieStorage<'d> {
             .expect("cannot read partition table");
         let partition = table
             .iter()
-            .find(|entry| entry.label_as_str() == "pozitie")
-            .expect("missing pozitie partition: flash with partitions.csv");
-        assert!(
-            partition.raw_type() == 1
-                && partition.raw_subtype() == 0x06
-                && partition.offset() == PARTITION_OFFSET
-                && partition.len() == PARTITION_SIZE,
-            "unexpected pozitie partition; refusing to write"
-        );
+            .find(|entry| entry.label_as_str() == "nvs")
+            .expect("missing default nvs partition");
         Self { flash, partition }
     }
 
     // The map borrows flash, so create it for the duration of each operation.
     // An uncached map can safely be recreated; it scans the existing records.
     fn map(&mut self) -> PozitieMap<'_, 'd> {
+        let len = self.partition.len();
         let region = self
             .partition
             .as_flash_region(&mut self.flash)
-            .expect("pozitie partition cannot be accessed as plaintext");
+            .expect("nvs partition cannot be accessed as plaintext");
         MapStorage::new(
             BlockingAsync::new(region),
-            MapConfig::new(0..PARTITION_SIZE),
+            MapConfig::new(0..len),
             Cache::new_uncached(),
         )
     }
 
-    /// Returns None only when no position has been stored yet.
+    /// Returns None when no position has been stored yet (or after resetting a
+    /// partition with foreign data from an older firmware).
     async fn read_last_pozitie(&mut self) -> Option<Pozitie> {
         let mut buffer = [0u8; 16];
-        self.map()
+        match self
+            .map()
             .fetch_item::<Pozitie>(&mut buffer, &POZITIE_KEY)
             .await
-            .expect("cannot read saved position")
+        {
+            Ok(pozitie) => pozitie,
+            Err(err) => {
+                log::warn!("Cannot read saved position ({err:?}); erasing nvs partition");
+                self.map()
+                    .erase_all()
+                    .await
+                    .expect("cannot erase nvs partition");
+                None
+            }
+        }
     }
 
     async fn save_to_flash(&mut self, pozitie: Pozitie) {
