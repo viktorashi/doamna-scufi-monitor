@@ -34,6 +34,9 @@ jobs:
         with:
           version: 2026.11.7
       - run: mise run setup-esp
+        env:
+          # Anonymous GitHub API calls from shared runners hit the rate limit.
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Version
         run: |
           echo "VERSION=$(git rev-list --count HEAD)" >>"$GITHUB_ENV"
