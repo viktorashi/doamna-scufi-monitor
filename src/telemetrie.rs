@@ -17,8 +17,9 @@ use crate::{
 
 /// How often the board says it is alive. Sentry alerts when it stops.
 const PULS_ORE: u64 = 4;
-/// Protects the Sentry quota from something failing in a loop.
-const ERORI_PE_PULS: u8 = 20;
+/// Attempts, failed ones too: something failing in a loop must not keep the board
+/// busy or use up the Sentry quota.
+const ERORI_PE_PULS: u8 = 5;
 
 struct Sentry {
     descarcator: Mutex<NoopRawMutex, Descarcator>,
@@ -116,14 +117,14 @@ pub async fn ruleaza(
             if linie == ultima || ramase == 0 {
                 continue;
             }
+            // Being offline does not count as an attempt.
+            sentry.descarcator.lock().await.asteapta_reteaua().await;
             let context = sentry.context();
-            let trimis = sentry
+            let _ = sentry
                 .trimite(|plic, id| sentry::eroare(plic, id, &context, &linie))
                 .await;
-            if trimis.is_ok() {
-                ramase -= 1;
-                ultima = linie;
-            }
+            ramase -= 1;
+            ultima = linie;
         }
     }
 }

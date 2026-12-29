@@ -97,7 +97,7 @@ Activa doar daca exista `SENTRY_DSN` in config.
 
 - **crash-uri**, inclusiv resetari de watchdawg, cu versiunea care a picat si ultimele
   linii de log dinainte
-- **erori**: fiecare `log::error!` (repetitiile o singura data, max 20 intre doua pulsuri)
+- **erori**: fiecare `log::error!` (repetitiile o singura data, max 5 incercari intre doua pulsuri)
 - **puls**: un check-in la 4 ore (`PULS_ORE` in `src/telemetrie.rs`). Sentry anunta cand
   lipseste.
 
