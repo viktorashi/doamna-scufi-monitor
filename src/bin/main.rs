@@ -58,7 +58,9 @@ async fn main(spawner: Spawner) -> ! {
     let _gpio16 = peripherals.GPIO16;
     let _gpio20 = peripherals.GPIO20;
 
-    let pin_pres = peripherals.GPIO3;
+    //TODO: Butonul de BOOT
+    // schimba cu unde o sa fie presul efectiv, asta e doar buton de test
+    let pin_pres = peripherals.GPIO0;
     let pres_config = InputConfig::default().with_pull(Pull::Up);
     let buton_pres = Input::new(pin_pres, pres_config);
     let holup_ms = 30;
@@ -71,8 +73,8 @@ async fn main(spawner: Spawner) -> ! {
 
     // Choose one notifier here. ntfy_config! requires the variables at build time.
     let _ = spawner; // DebugNotifier does not spawn tasks.
-    let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!()).await;
-    // let notifier = DebugNotifier;
+    // let notifier = NtfyNotifier::start(peripherals.WIFI, spawner, ntfy_config!()).await;
+    let notifier = DebugNotifier;
     let mut scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, notifier).await;
 
     loop {
