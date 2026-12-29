@@ -29,12 +29,17 @@ struct Sentry {
 }
 
 impl Sentry {
-    fn context(&self) -> sentry::Context<'_> {
+    async fn data(&self) -> Option<heapless::String<20>> {
+        self.descarcator.lock().await.data.clone()
+    }
+
+    fn context<'a>(&'a self, data: &'a Option<heapless::String<20>>) -> sentry::Context<'a> {
         sentry::Context {
             placa: &self.placa,
             versiune: VERSIUNE,
             uptime_s: Instant::now().as_secs(),
             heap_liber: esp_alloc::HEAP.free(),
+            pornit: data.as_deref(),
         }
     }
 
@@ -76,7 +81,8 @@ impl Sentry {
 impl RaportorCrash for &Sentry {
     async fn trimite(&self, raport: &str) -> Result<(), Netrimis> {
         log::warn!("Trimit la Sentry: {raport}");
-        let context = self.context();
+        let data = self.data().await;
+        let context = self.context(&data);
         Sentry::trimite(self, |plic, id| {
             sentry::crash(plic, id, &context, raport, self.inainte)
         })
@@ -107,8 +113,10 @@ pub async fn ruleaza(
     let mut puls = Ticker::every(Duration::from_secs(PULS_ORE * 3600));
     let mut ultima = Linie::new();
     loop {
+        let data = sentry.data().await;
+        let context = sentry.context(&data);
         let _ = sentry
-            .trimite(|plic, id| sentry::puls(plic, id, &sentry.placa, PULS_ORE))
+            .trimite(|plic, id| sentry::puls(plic, id, &context, PULS_ORE))
             .await;
         let mut ramase = ERORI_PE_PULS;
         ultima.clear();
@@ -119,7 +127,8 @@ pub async fn ruleaza(
             }
             // Being offline does not count as an attempt.
             sentry.descarcator.lock().await.asteapta_reteaua().await;
-            let context = sentry.context();
+            let data = sentry.data().await;
+            let context = sentry.context(&data);
             let _ = sentry
                 .trimite(|plic, id| sentry::eroare(plic, id, &context, &linie))
                 .await;
