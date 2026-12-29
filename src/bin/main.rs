@@ -11,12 +11,13 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
-use doamna_scufileasa_proiect_esp32::*;
+use doamna_scufileasa_proiect_esp32::{Pozitie::StationaraLangaPat, *};
 use embassy_executor::Spawner;
-use embassy_time::Duration;
+use embassy_time::{Duration, try_with_timeout};
 use esp_backtrace as _;
 use esp_hal::{
     clock::CpuClock,
+    dma::DmaRxInterrupt::SuccessfulEof,
     gpio::{Input, InputConfig, Pull},
     timer::timg::TimerGroup,
 };
@@ -58,11 +59,11 @@ async fn main(spawner: Spawner) -> ! {
     let _gpio16 = peripherals.GPIO16;
     let _gpio20 = peripherals.GPIO20;
 
-    let pin_preș = peripherals.GPIO3;
-    let preș_config = InputConfig::default().with_pull(Pull::Up);
-    let buton_preș = Input::new(pin_preș, preș_config);
+    let pin_pres = peripherals.GPIO3;
+    let pres_config = InputConfig::default().with_pull(Pull::Up);
+    let buton_pres = Input::new(pin_pres, pres_config);
     let holup_ms = 30;
-    let mut preș = Pres::new(buton_preș, Duration::from_millis(holup_ms));
+    let mut presul = Pres::new(buton_pres, Duration::from_millis(holup_ms));
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
     let timg0 = TimerGroup::new(peripherals.TIMG0);
@@ -76,17 +77,26 @@ async fn main(spawner: Spawner) -> ! {
     let mut scufileasa = PozitionatorScufileasa::new(peripherals.FLASH, notifier).await;
 
     loop {
-        preș.wait_closed().await;
-
         match scufileasa.pozitie() {
             Pozitie::InPat => {
+                presul.wait_closed().await;
                 // as soon as she steps down
-                scufileasa.switch().await
+                scufileasa.set_position(Pozitie::StationaraLangaPat).await
             }
-            Pozitie::InPicioare => {
+            Pozitie::PlecataDeLangaPat => {
+                presul.wait_closed().await;
                 // pana se ridica inapoi sus in pat
-                preș.wait_open().await;
-                scufileasa.switch().await
+                match try_with_timeout(Duration::from_secs(30), pres.wait_open()).await {
+                    Ok(_) => scufileasa.set_position(Pozitie::InPat).await,
+                    Err(_) => {
+                        scufileasa.set_position(Pozitie::StationaraLangaPat).await;
+                        wait_closed_true_open_if_false = false
+                    }
+                }
+            }
+            Pozitie::StationaraLangaPat => {
+                presul.wait_open().await;
+                scufileasa.set_position(Pozitie::InPat).await
             }
         }
     }
