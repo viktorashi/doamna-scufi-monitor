@@ -11,13 +11,12 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
-use doamna_scufileasa_proiect_esp32::{Pozitie::StationaraLangaPat, *};
+use doamna_scufileasa_proiect_esp32::*;
 use embassy_executor::Spawner;
-use embassy_time::{Duration, try_with_timeout};
+use embassy_time::{Duration, with_timeout};
 use esp_backtrace as _;
 use esp_hal::{
     clock::CpuClock,
-    dma::DmaRxInterrupt::SuccessfulEof,
     gpio::{Input, InputConfig, Pull},
     timer::timg::TimerGroup,
 };
@@ -78,25 +77,19 @@ async fn main(spawner: Spawner) -> ! {
 
     loop {
         match scufileasa.pozitie() {
-            Pozitie::InPat => {
+            Pozitie::Liber => {
                 presul.wait_closed().await;
-                // as soon as she steps down
-                scufileasa.set_position(Pozitie::StationaraLangaPat).await
+                scufileasa.set_position(Pozitie::PusaPePres).await;
             }
-            Pozitie::PlecataDeLangaPat => {
-                presul.wait_closed().await;
-                // pana se ridica inapoi sus in pat
-                match try_with_timeout(Duration::from_secs(30), pres.wait_open()).await {
-                    Ok(_) => scufileasa.set_position(Pozitie::InPat).await,
-                    Err(_) => {
-                        scufileasa.set_position(Pozitie::StationaraLangaPat).await;
-                        wait_closed_true_open_if_false = false
-                    }
+            Pozitie::PusaPePres => {
+                match with_timeout(Duration::from_secs(60), presul.wait_open()).await {
+                    Ok(()) => scufileasa.set_position(Pozitie::Liber).await,
+                    Err(_) => scufileasa.set_position(Pozitie::PusaPePresMaiMult).await,
                 }
             }
-            Pozitie::StationaraLangaPat => {
+            Pozitie::PusaPePresMaiMult => {
                 presul.wait_open().await;
-                scufileasa.set_position(Pozitie::InPat).await
+                scufileasa.set_position(Pozitie::Liber).await;
             }
         }
     }

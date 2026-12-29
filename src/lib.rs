@@ -92,22 +92,18 @@ impl<'d> PozitieStorage<'d> {
 }
 
 pub trait Notifier {
-    fn in_pat(&mut self) -> impl core::future::Future<Output = ()>;
-    fn in_picioare(&mut self) -> impl core::future::Future<Output = ()>;
+    fn notify(&mut self, pozitie: Pozitie) -> impl core::future::Future<Output = ()>;
 }
-
-const MESAJ_IN_PAT: &str = "Scufileasa e in pat";
-const MESAJ_IN_PICIOARE: &str = "BAA VEZI s-a ridicat Scufileasa in picioare";
 
 pub struct DebugNotifier;
 
 impl Notifier for DebugNotifier {
-    async fn in_pat(&mut self) {
-        log::debug!("{}", MESAJ_IN_PAT);
-    }
-
-    async fn in_picioare(&mut self) {
-        log::error!("{}", MESAJ_IN_PICIOARE);
+    async fn notify(&mut self, pozitie: Pozitie) {
+        match pozitie.severitate() {
+            Severitate::Info => log::debug!("{}", pozitie.mesaj()),
+            Severitate::Atentie => log::warn!("{}", pozitie.mesaj()),
+            Severitate::Urgent => log::error!("{}", pozitie.mesaj()),
+        }
     }
 }
 
@@ -132,26 +128,28 @@ impl<'d, N: Notifier> PozitionatorScufileasa<'d, N> {
         self.pozitie
     }
 
-    pub async fn switch(&mut self) {
-        let urmatoarea = match self.pozitie {
-            Pozitie::InPat => {
-                self.notifier.in_picioare().await;
-                Pozitie::InPicioare
-            }
-            Pozitie::InPicioare => {
-                self.notifier.in_pat().await;
-                Pozitie::InPat
-            }
-        };
-        self.storage.save_to_flash(&urmatoarea).await;
-        self.pozitie = urmatoarea;
+    pub async fn set_position(&mut self, new_position: Pozitie) {
+        if self.pozitie == new_position {
+            return;
+        }
+        self.pozitie = new_position;
+        self.storage.save_to_flash(&self.pozitie).await;
+        self.notifier.notify(self.pozitie).await;
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Severitate {
+    Info,
+    Atentie,
+    Urgent,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Pozitie {
-    InPat,
-    InPicioare,
+    Liber,
+    PusaPePres,
+    PusaPePresMaiMult,
 }
 
 impl<'a> Value<'a> for Pozitie {
@@ -168,22 +166,40 @@ impl<'a> Value<'a> for Pozitie {
 
 impl Default for Pozitie {
     fn default() -> Self {
-        Self::InPat
+        Self::Liber
     }
 }
 
 impl Pozitie {
-    pub fn to_stored(&self) -> u8 {
+    pub const fn mesaj(self) -> &'static str {
         match self {
-            Self::InPat => 0,
-            Self::InPicioare => 1,
+            Self::Liber => "Presul e liber",
+            Self::PusaPePres => "Scufileasa a pus picioarele pe pres",
+            Self::PusaPePresMaiMult => "BAA VEZI sta Scufileasa pe pres de peste 1 min",
         }
     }
 
-    pub fn from_stored(value: u8) -> Option<Self> {
+    pub const fn severitate(self) -> Severitate {
+        match self {
+            Self::Liber => Severitate::Info,
+            Self::PusaPePres => Severitate::Atentie,
+            Self::PusaPePresMaiMult => Severitate::Urgent,
+        }
+    }
+
+    pub const fn to_stored(self) -> u8 {
+        match self {
+            Self::Liber => 0,
+            Self::PusaPePres => 1,
+            Self::PusaPePresMaiMult => 2,
+        }
+    }
+
+    pub const fn from_stored(value: u8) -> Option<Self> {
         match value {
-            0 => Some(Self::InPat),
-            1 => Some(Self::InPicioare),
+            0 => Some(Self::Liber),
+            1 => Some(Self::PusaPePres),
+            2 => Some(Self::PusaPePresMaiMult),
             _ => None,
         }
     }

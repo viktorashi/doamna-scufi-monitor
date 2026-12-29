@@ -8,7 +8,7 @@ use heapless::String;
 use static_cell::StaticCell;
 
 use crate::{
-    DebugNotifier, MESAJ_IN_PAT, MESAJ_IN_PICIOARE, Notifier, http, network, ntfy_probe,
+    DebugNotifier, Notifier, Pozitie, Severitate, http, network, ntfy_probe,
     ntfy_sdk::{self, Notification, Priority},
     outbox::Outbox,
 };
@@ -130,14 +130,14 @@ impl NtfyNotifier {
 }
 
 impl Notifier for NtfyNotifier {
-    async fn in_pat(&mut self) {
-        DebugNotifier.in_pat().await;
-        self.enqueue(MESAJ_IN_PAT, Priority::Min).await;
-    }
-
-    async fn in_picioare(&mut self) {
-        DebugNotifier.in_picioare().await;
-        self.enqueue(MESAJ_IN_PICIOARE, Priority::Max).await;
+    async fn notify(&mut self, pozitie: Pozitie) {
+        DebugNotifier.notify(pozitie).await;
+        let priority = match pozitie.severitate() {
+            Severitate::Info => Priority::Min,
+            Severitate::Atentie => Priority::High,
+            Severitate::Urgent => Priority::Max,
+        };
+        self.enqueue(pozitie.mesaj(), priority).await;
     }
 }
 
