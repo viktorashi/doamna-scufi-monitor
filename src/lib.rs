@@ -81,10 +81,10 @@ impl<'d> PozitieStorage<'d> {
             .expect("cannot read saved position")
     }
 
-    async fn save_to_flash(&mut self, pozitie: &Pozitie) {
+    async fn save_to_flash(&mut self, pozitie: Pozitie) {
         let mut buffer = [0u8; 16];
         self.map()
-            .store_item(&mut buffer, &POZITIE_KEY, pozitie)
+            .store_item(&mut buffer, &POZITIE_KEY, &pozitie)
             .await
             .expect("cannot save position");
         log::info!("Pozitie salvata: {:?}", pozitie);
@@ -132,9 +132,9 @@ impl<'d, N: Notifier> PozitionatorScufileasa<'d, N> {
         if self.pozitie == new_position {
             return;
         }
+        self.notifier.notify(new_position).await;
         self.pozitie = new_position;
-        self.storage.save_to_flash(&self.pozitie).await;
-        self.notifier.notify(self.pozitie).await;
+        self.storage.save_to_flash(new_position).await;
     }
 }
 
