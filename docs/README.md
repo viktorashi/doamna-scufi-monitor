@@ -65,9 +65,8 @@ gh pr create --fill
 gh pr merge --squash --auto
 ```
 
-`main` e protejat: se intra doar prin PR cu CI-ul (`ci`) verde si la zi cu `main`.
-La merge, workflow-ul `release` publica firmware-ul, cu config-ul din release-ul
-anterior. Versiunea e numarul de commituri.
+`main` e protejat
+La merge, workflow-ul `release` publica firmware-ul, cu config-ul din release-ul anterior. Versiunea e numarul de commituri.
 
 - se instaleaza doar o versiune mai mare, semnata cu cheia din `secrete/`
 - **proba**: firmware-ul nou e confirmat abia dupa 10 minute de mers si dupa ce a
@@ -99,16 +98,15 @@ Release-urile sunt publice: config-ul e criptat, firmware-ul nu contine secrete.
 TLS nu verifica certificatul, doar semnaturile conteaza: cineva din mijloc poate
 bloca un update, nu il poate falsifica. Din acelasi motiv poate vedea ce trimite
 placa la Sentry.
+Like who cares
 
 ## Telemetrie (Sentry)
 
 Activa doar daca exista `SENTRY_DSN` in config.
 
-- **crash-uri**, inclusiv resetari de watchdawg, cu versiunea care a picat si ultimele
-  linii de log dinainte
+- **crash-uri**, inclusiv resetari de watchdawg, cu versiunea care a picat si ultimele linii de log dinainte
 - **erori**: fiecare `log::error!` (repetitiile o singura data, max 5 incercari intre doua pulsuri)
-- **puls**: un check-in la 4 ore (`PULS_ORE` in `src/telemetrie.rs`). Sentry anunta cand
-  lipseste.
+- **puls**: un check-in la 4 ore (`PULS_ORE` in `src/telemetrie.rs`). Sentry anunta cand lipseste.
 - **sesiuni**: trimise odata cu pulsul si crash-urile, fara cereri in plus. Din ele ies
   *adoption* si *crash free rate* in Releases. Adoption e pe ultimele 24h, deci arata
   versiunea noua dupa ce placa a repornit.
@@ -141,20 +139,17 @@ gh release download v<N> -p firmware.elf
 xtensa-esp32-elf-addr2line -pfiaC -e firmware.elf 0x4011...
 ```
 
-Un task care doar asteapta la nesfarsit (deadlock) nu e detectat: executorul merge.
+Limitation: Un task care doar asteapta la nesfarsit (deadlock) nu e detectat: executorul merge.
 
 ### Placa noua / test pe placa
 
 Bagi placa pe USB si:
 
 ```sh
-cargo test-esp
+cargo test-esp #headless
 ```
 
-Verifica partitiile, cheia ESP, pinii, radioul si cele patru blocaje prinse de
-watchdawgs (cu rapoartele lor), apoi pune aplicatia la loc. Cam doua minute.
-Nu sterge cheile sau config-ul. Daca sunt mai multe placi conectate, alege cu
-`ESPFLASH_PORT=/dev/ttyUSB1`.
+Daca sunt mai multe placi conectate, alege cu `ESPFLASH_PORT=/dev/ttyUSB1`.
 
 Nu verifica butonul si presul apasate de un om.
 
@@ -165,7 +160,7 @@ tests/revenire.sh            # un update care crapa, ~5 minute
 tests/revenire.sh confirma   # un update bun trece proba, ~15 minute
 ```
 
-### Boardul in sine
+### Boardul de l-am luat eu in sine
 
 ```bash
 espflash board-info
