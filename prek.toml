@@ -1,0 +1,17 @@
+[[repos]]
+repo = "local"
+hooks = [
+  { id = "cargo-fmt", name = "cargo fmt (firmware)", language = "system", entry = "cargo fmt --all", pass_filenames = false, files = "\\.rs$" },
+  { id = "cargo-fmt-host-tests", name = "cargo fmt (tests/host)", language = "system", entry = "cargo fmt --manifest-path tests/host/Cargo.toml --all", pass_filenames = false, files = "\\.rs$" },
+  { id = "cargo-fmt-unelte", name = "cargo fmt (unelte)", language = "system", entry = "cargo fmt --manifest-path unelte/Cargo.toml --all", pass_filenames = false, files = "\\.rs$" },
+
+  { id = "cargo-clippy", name = "cargo clippy (firmware)", language = "system", entry = "cargo clippy -- -D warnings", pass_filenames = false, stages = [
+    "pre-push",
+  ], files = "\\.rs$" },
+  { id = "cargo-clippy-host-tests", name = "cargo clippy (tests/host)", language = "system", entry = "cargo clippy --manifest-path tests/host/Cargo.toml --target host-tuple -Z build-std=std -- -D warnings", pass_filenames = false, stages = [
+    "pre-push",
+  ], files = "\\.rs$" },
+  { id = "cargo-clippy-unelte", name = "cargo clippy (unelte)", language = "system", entry = "cargo clippy --manifest-path unelte/Cargo.toml --target host-tuple -Z build-std=std -- -D warnings", pass_filenames = false, stages = [
+    "pre-push",
+  ], files = "\\.rs$" },
+]

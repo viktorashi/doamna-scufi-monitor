@@ -50,7 +50,13 @@ mod tests {
     #[test]
     fn a_sealed_config_opens_only_with_both_keys_and_untouched() {
         use super::pachet::{Config, PLIC_MAX, deschide_config, sigileaza_config};
-        let config = Config::noua("retea", "pa\"ro\\la", "http://ntfy.sh/topic_1", "https://k@h.example/1").unwrap();
+        let config = Config::noua(
+            "retea",
+            "pa\"ro\\la",
+            "http://ntfy.sh/topic_1",
+            "https://k@h.example/1",
+        )
+        .unwrap();
         let semnare = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
         let publica = semnare.verifying_key().to_bytes();
         let secret = [2; 32];
@@ -65,7 +71,11 @@ mod tests {
         for i in [0, 4, 12, 46, n - 1] {
             let mut stricat = plic;
             stricat[i] ^= 1;
-            assert_eq!(deschide_config(&stricat, &secret, &publica), None, "byte {i}");
+            assert_eq!(
+                deschide_config(&stricat, &secret, &publica),
+                None,
+                "byte {i}"
+            );
         }
         assert_eq!(deschide_config(&plic[..n - 1], &secret, &publica), None);
     }
@@ -75,7 +85,11 @@ mod tests {
         use super::pachet::Manifest;
         let semnare = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
         let publica = semnare.verifying_key().to_bytes();
-        let manifest = Manifest { versiune: 9, marime: 100, amprenta: [6; 32] };
+        let manifest = Manifest {
+            versiune: 9,
+            marime: 100,
+            amprenta: [6; 32],
+        };
         let mut date = manifest.sigileaza(&semnare);
         assert_eq!(Manifest::deschide(&date, &publica), Some(manifest));
         date[5] ^= 1;
@@ -100,23 +114,44 @@ mod tests {
         assert_eq!(adresa, "https://o1.ingest.example/api/42/envelope/");
         assert!(Dsn::parse("https://o1.ingest.example/42").is_none());
 
-        let context = Context { placa: "ab", versiune: 9, uptime_s: 1, heap_liber: 2, pornit: Some(&data) };
+        let context = Context {
+            placa: "ab",
+            versiune: 9,
+            uptime_s: 1,
+            heap_liber: 2,
+            pornit: Some(&data),
+        };
         let linii = |plic: &str| -> Vec<serde_json::Value> {
-            plic.lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+            plic.lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect()
         };
 
         let mut plic = String::new();
         eroare(&mut plic, "1", &context, "ghilimele \" si \\ si \t").unwrap();
-        assert_eq!(linii(&plic)[2]["message"]["formatted"], "ghilimele \" si \\ si \t");
+        assert_eq!(
+            linii(&plic)[2]["message"]["formatted"],
+            "ghilimele \" si \\ si \t"
+        );
 
         plic.clear();
-        crash(&mut plic, "1", &context, "fw 7 img abc backtrace: 0x2 0x1\npanicked", "a\nb").unwrap();
+        crash(
+            &mut plic,
+            "1",
+            &context,
+            "fw 7 img abc backtrace: 0x2 0x1\npanicked",
+            "a\nb",
+        )
+        .unwrap();
         let eveniment = &linii(&plic)[2];
         assert_eq!(eveniment["release"], "fw@7");
         assert_eq!(eveniment["debug_meta"]["images"][0]["debug_id"], "abc");
         let exceptie = &eveniment["exception"]["values"][0];
         assert_eq!(exceptie["value"], "panicked");
-        assert_eq!(exceptie["stacktrace"]["frames"][0]["instruction_addr"], "0x1");
+        assert_eq!(
+            exceptie["stacktrace"]["frames"][0]["instruction_addr"],
+            "0x1"
+        );
         assert_eq!(eveniment["breadcrumbs"]["values"][1]["message"], "b");
         let sesiune = &linii(&plic)[4];
         assert_eq!(sesiune["status"], "crashed");
@@ -124,7 +159,10 @@ mod tests {
 
         plic.clear();
         crash(&mut plic, "1", &context, "fw 7 resetat de watchdawg: X", "").unwrap();
-        assert_eq!(linii(&plic)[2]["exception"]["values"][0]["value"], "resetat de watchdawg: X");
+        assert_eq!(
+            linii(&plic)[2]["exception"]["values"][0]["value"],
+            "resetat de watchdawg: X"
+        );
 
         plic.clear();
         puls(&mut plic, "1", &context, 4).unwrap();
@@ -133,4 +171,3 @@ mod tests {
         assert_eq!(linii(&plic)[2]["monitor_config"]["schedule"]["value"], 4);
     }
 }
-
