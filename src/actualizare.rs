@@ -9,14 +9,15 @@ use sha2::{Digest, Sha256};
 use crate::{
     Coada, Eveniment, FlashPartajat, Notifier, Partitii,
     cfg_layout::{CONFIG, INCERCARI_OTA, SECTOR},
-    chei::Chei,
+    chei_crypto::Chei,
     descarcare::{Descarcator, Eroare},
     ota,
     pachet::{Config, MANIFEST, Manifest, PLIC_MAX, deschide_config},
     proba::ACTUALIZARI_MERG,
 };
 
-const ELIBERARE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest/download/");
+//TODO: who fills this?
+const RELEASE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest/download/");
 const INCERCARI: u64 = 3;
 // A power cut during probation also costs one.
 const INCERCARI_VERSIUNE: u32 = 3;
@@ -29,14 +30,14 @@ pub const VERSIUNE: u32 = match u32::from_str_radix(env!("FIRMWARE_VERSION"), 10
 pub struct Stare {
     pub flash: &'static FlashPartajat,
     pub partitii: Partitii,
-    pub chei: Chei,
+    pub chei_crypto: Chei,
     /// The newest stored config, if any.
     pub config: Option<(u64, &'static Config)>,
 }
 
 /// Probation asks for proof that this firmware can still be replaced.
 pub async fn arata_ca_merge(descarcator: &mut Descarcator, stare: Stare) {
-    let Some(semnare) = stare.chei.semnare else {
+    let Some(semnare) = stare.chei_crypto.semnare_public else {
         return;
     };
     descarcator.asteapta_reteaua().await;
@@ -55,19 +56,19 @@ pub async fn arata_ca_merge(descarcator: &mut Descarcator, stare: Stare) {
 }
 
 pub async fn actualizeaza(descarcator: &mut Descarcator, stare: Stare) {
-    let Some(semnare) = stare.chei.semnare else {
+    let Some(semnare_public) = stare.chei_crypto.semnare_public else {
         return;
     };
     descarcator.asteapta_reteaua().await;
     for incercare in 1..=INCERCARI {
         let inceput = Instant::now();
         // Separate checks, so a problem with one does not hold back the other.
-        let config = config_nou(descarcator, &stare, &semnare).await;
+        let config = config_nou(descarcator, &stare, &semnare_public).await;
         if matches!(config, Ok(true)) {
             Coada.notify(Eveniment::ConfigNou).await;
             reporneste().await;
         }
-        let firmware = firmware_nou(descarcator, &stare, &semnare).await;
+        let firmware = firmware_nou(descarcator, &stare, &semnare_public).await;
         if matches!(firmware, Ok(true)) {
             Coada.notify(Eveniment::FirmwareNou).await;
             reporneste().await;
@@ -101,7 +102,7 @@ async fn reporneste() -> ! {
 
 fn adresa(nume: &str) -> Result<String<200>, Eroare> {
     let mut url = String::new();
-    url.push_str(ELIBERARE)
+    url.push_str(RELEASE)
         .and_then(|()| url.push_str(nume))
         .map_err(|_| Eroare::Redirectare)?;
     Ok(url)
@@ -124,11 +125,11 @@ async fn descarca_mic<const N: usize>(
 async fn config_nou(
     descarcator: &mut Descarcator,
     stare: &Stare,
-    semnare: &[u8; 32],
+    semnare_public: &[u8; 32],
 ) -> Result<bool, Eroare> {
     let plic = descarca_mic::<PLIC_MAX>(descarcator, "config.bin").await?;
     let (versiune, config) =
-        deschide_config(&plic, &stare.chei.secret, semnare).ok_or(Eroare::Refuzat)?;
+        deschide_config(&plic, &stare.chei_crypto.secret, semnare_public).ok_or(Eroare::Refuzat)?;
     // Older versions are replays; equal contents need no reboot.
     if stare
         .config
@@ -136,6 +137,9 @@ async fn config_nou(
     {
         return Ok(false);
     }
+
+    //TODO: kinda this whole thingamajing i feel like should be abstracted away by methods in ./flash.rs sau cv
+    // vezi complaint in comment la firmware_now
 
     let mut flash = stare.flash.lock().await;
     let mut cfg = stare
@@ -146,7 +150,8 @@ async fn config_nou(
     let versiuni = CONFIG.map(|adresa| {
         let mut date = [0; PLIC_MAX];
         cfg.read(adresa, &mut date).ok()?;
-        deschide_config(&date, &stare.chei.secret, semnare).map(|(versiune, _)| versiune)
+        deschide_config(&date, &stare.chei_crypto.secret, semnare_public)
+            .map(|(versiune, _)| versiune)
     });
     let tinta = CONFIG[usize::from(versiuni[1] < versiuni[0])];
     // Flash writes are whole words.
@@ -183,6 +188,12 @@ async fn firmware_nou(
     }
 
     log::info!("Descarc firmware {}", manifest.versiune);
+    //TODO: just fele like ugly details like this and weird magic strings could be covered by
+    //./flash.rs or whoever you feel is up for it
+    //like i feel like there could be a pretty clean and beautiful back and forth, between
+    //descarcator, și flash, PRIN ăsta (actualizare.rs) idk if that's the right architecture.
+    //sauu poate printr-un FlashDownloader / FlashSaver sau cv? care nu se ocupa nici de chestii prea esoterice de
+    //sectoare din flash, dar nici de rețea deloc, avand deja datele in memorie
     let mut sector = vec![0xff; SECTOR as usize].into_boxed_slice();
     let (mut plin, mut scris) = (0, 0);
     let mut amprenta = Sha256::new();
@@ -211,6 +222,8 @@ async fn firmware_nou(
         sector[plin..].fill(0xff);
         scrie_sector(stare.flash, partitie, scris, &sector).await?;
     }
+
+    // TODO: vezi complaint in comment la config_now
 
     // Count before activating: the new image might never come back here.
     let mut flash = stare.flash.lock().await;

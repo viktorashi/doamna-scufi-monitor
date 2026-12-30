@@ -14,7 +14,7 @@ use crate::cfg_layout::{CHEIE_ESP, CHEIE_SEMNARE, SECTOR};
 pub struct Chei {
     pub secret: [u8; 32],
     /// Missing until `mise run cheie-semnare` has run.
-    pub semnare: Option<[u8; 32]>,
+    pub semnare_public: Option<[u8; 32]>,
 }
 
 impl Chei {
@@ -71,7 +71,10 @@ pub fn pregateste_chei(
         Some(cheie) => esp_println::println!("CHEIE_PUBLICA_SEMNARE={}", Hex(&cheie)),
         None => esp_println::println!("CHEIE_PUBLICA_SEMNARE=lipsa"),
     }
-    Some(Chei { secret, semnare })
+    Some(Chei {
+        secret,
+        semnare_public: semnare,
+    })
 }
 
 fn citeste(cfg: &mut impl ReadNorFlash, adresa: u32, marca: &[u8; 4]) -> Option<[u8; 32]> {

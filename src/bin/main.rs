@@ -88,18 +88,21 @@ async fn main(spawner: Spawner) -> ! {
     spawner.spawn(sabotaj().expect("spawned once"));
 
     let (flash, partitii) = porneste_flash(peripherals.FLASH);
-    let in_proba = verifica_plasa(flash).await;
-    let (chei, setari) = {
+    let in_probation = verifica_plasa(flash).await;
+    let (chei_crypto, setari) = {
         let mut flash = flash.lock().await;
         // Before Wi-Fi: the entropy source shares ADC hardware with the radio.
-        let chei = pregateste_chei(
+        let chei_crypto = pregateste_chei(
             &mut flash,
             partitii.cfg,
             peripherals.RNG,
             peripherals.ADC1,
             peripherals.I2S0,
         );
-        (chei, incarca_retele(&mut flash, partitii.cfg, chei))
+        (
+            chei_crypto,
+            incarca_retele(&mut flash, partitii.cfg, chei_crypto),
+        )
     };
 
     let stack = porneste_retea(peripherals.WIFI, spawner, setari.retele);
@@ -110,22 +113,22 @@ async fn main(spawner: Spawner) -> ! {
         .map(|retea| retea.sentry.as_str())
         .filter(|dsn| Dsn::parse(dsn).is_some());
     let mut cu_telemetrie = false;
-    if let (Some(stack), Some(chei)) = (stack, chei) {
+    if let (Some(stack), Some(chei_crypto)) = (stack, chei_crypto) {
         let config = setari.versiune.zip(setari.retele.first());
         let stare = Stare {
             flash,
             partitii,
-            chei,
+            chei_crypto,
             config,
         };
         cu_telemetrie = dsn.is_some();
         spawner.spawn(
-            nor(
+            cloud(
                 Descarcator::new(stack),
                 stare,
                 dsn,
                 jurnal_anterior,
-                in_proba,
+                in_probation,
             )
             .expect("cloud task already running"),
         );
@@ -151,7 +154,7 @@ async fn main(spawner: Spawner) -> ! {
                     raporteaza_crash(DebugRaportorCrash).await;
                 }
             },
-            dovedeste(flash, in_proba),
+            dovedeste(flash, in_probation),
         ),
         caini.hraneste(),
     )

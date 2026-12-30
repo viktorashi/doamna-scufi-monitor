@@ -5,7 +5,7 @@ use static_cell::StaticCell;
 
 use crate::{
     cfg_layout::CONFIG,
-    chei::Chei,
+    chei_crypto::Chei,
     pachet::{Config, PLIC_MAX, deschide_config},
 };
 
@@ -30,7 +30,7 @@ pub fn incarca_retele(
     let mut versiune_noua = None;
     let Some(Chei {
         secret,
-        semnare: Some(semnare),
+        semnare_public: Some(semnare),
     }) = chei
     else {
         log::error!("Config: lipsesc cheile, ruleaza task-urile cheie-*");

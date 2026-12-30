@@ -11,7 +11,7 @@ use crate::{
 };
 
 #[embassy_executor::task]
-pub async fn nor(
+pub async fn cloud(
     mut descarcator: Descarcator,
     stare: Stare,
     dsn: Option<&'static str>,
@@ -26,7 +26,7 @@ pub async fn nor(
     actualizeaza(&mut descarcator, stare).await;
     let Some(dsn) = dsn else { return };
     let mut placa = String::new();
-    for byte in stare.chei.placa() {
+    for byte in stare.chei_crypto.placa() {
         let _ = write!(placa, "{byte:02x}");
     }
     telemetrie::ruleaza(descarcator, dsn, placa, inainte).await;

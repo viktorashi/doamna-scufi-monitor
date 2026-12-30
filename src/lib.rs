@@ -17,7 +17,8 @@ macro_rules! pini {
 mod actualizare;
 mod buton_sos;
 mod cfg_layout;
-mod chei;
+mod chei_crypto;
+mod cloud;
 mod coada;
 mod crash;
 mod descarcare;
@@ -26,7 +27,6 @@ mod flash;
 mod http;
 mod jurnal;
 mod network;
-mod nor;
 mod notifier;
 mod ntfy;
 pub mod ntfy_sdk_core;
@@ -45,7 +45,8 @@ mod watchdawg;
 
 pub use actualizare::{Stare, VERSIUNE};
 pub use buton_sos::ButonSOS;
-pub use chei::pregateste_chei;
+pub use chei_crypto::pregateste_chei;
+pub use cloud::cloud;
 pub use coada::Coada;
 pub use crash::{
     DebugRaportorCrash, Netrimis, RaportorCrash, noteaza_resetarea, raporteaza_crash,
@@ -56,7 +57,6 @@ pub use eveniment::{Eveniment, Severitate};
 pub use flash::{FlashPartajat, Partitii, porneste_flash};
 pub use jurnal::porneste_jurnal;
 pub use network::start as porneste_retea;
-pub use nor::nor;
 pub use notifier::{DebugNotifier, Notifier};
 pub use ntfy::NtfyNotifier;
 pub use pozitie::Pozitie;
