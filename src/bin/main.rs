@@ -108,7 +108,7 @@ async fn main(spawner: Spawner) -> ! {
         );
         (
             chei_crypto,
-            incarca_retele(&mut flash, partitii.cfg, chei_crypto),
+            incarca_retele(&mut flash, partitii, chei_crypto),
         )
     };
 

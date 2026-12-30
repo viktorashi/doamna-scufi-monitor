@@ -17,6 +17,19 @@ trim-paths = true
 build-std = ["alloc", "core"]
 
 [alias]
+# Repo automation: tidy, and whatever else lands in xtask/src/main.rs.
+xtask = [
+  "run",
+  "-q",
+  "--locked",
+  "--manifest-path",
+  "xtask/Cargo.toml",
+  "--target",
+  "host-tuple",
+  "-Z",
+  "build-std=std",
+  "--",
+]
 # Host tool that seals configs and manifests; see unelte/src/main.rs.
 sigilare = [
   "run",
@@ -51,3 +64,4 @@ host-test = [
   "-Z",
   "build-std=std",
 ]
+

@@ -1,0 +1,9 @@
+# Sort imports alphabetically (works on stable)
+reorder_imports = true
+
+# Group into std, external crates, and local modules (requires nightly)
+group_imports = "StdExternalCrate"
+
+# Merge imports from the same crate or module (requires nightly)
+# Options: "Crate", "Module", "Item", "One", "Preserve"
+imports_granularity = "Crate"

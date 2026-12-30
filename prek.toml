@@ -1,9 +1,9 @@
 [[repos]]
 repo = "local"
 hooks = [
-  { id = "cargo-fmt", name = "cargo fmt (firmware)", language = "system", entry = "cargo fmt --all", pass_filenames = false, files = "\\.rs$" },
-  { id = "cargo-fmt-host-tests", name = "cargo fmt (tests/host)", language = "system", entry = "cargo fmt --manifest-path tests/host/Cargo.toml --all", pass_filenames = false, files = "\\.rs$" },
-  { id = "cargo-fmt-unelte", name = "cargo fmt (unelte)", language = "system", entry = "cargo fmt --manifest-path unelte/Cargo.toml --all", pass_filenames = false, files = "\\.rs$" },
+  { id = "cargo-tidy", name = "cargo tidy (firmware)", language = "system", entry = "cargo xtask tidy", pass_filenames = false, files = "\\.rs$" },
+  { id = "cargo-tidy-host-tests", name = "cargo tidy (tests/host)", language = "system", entry = "cargo xtask tidy --manifest-path tests/host/Cargo.toml --host", pass_filenames = false, files = "\\.rs$" },
+  { id = "cargo-tidy-unelte", name = "cargo tidy (unelte)", language = "system", entry = "cargo xtask tidy --manifest-path unelte/Cargo.toml --host", pass_filenames = false, files = "\\.rs$" },
 
   { id = "cargo-clippy", name = "cargo clippy (firmware)", language = "system", entry = "cargo clippy --locked -- -D warnings", pass_filenames = false, stages = [
     "pre-push",
