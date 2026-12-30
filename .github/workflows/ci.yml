@@ -24,7 +24,7 @@ jobs:
       - run: shellcheck mise-tasks/* tests/placa.sh
       - run: mise x -- cargo fmt --check
       - run: mise x -- cargo host-test
-      - run: mise x -- cargo clippy --release -- -D warnings
+      - run: mise x -- cargo clippy --release --locked -- -D warnings
       # The board test cannot run here, but it must keep compiling.
-      - run: mise x -- cargo clippy --release --test placa -- -D warnings
-      - run: mise x -- cargo build --release
+      - run: mise x -- cargo clippy --release --locked --test placa -- -D warnings
+      - run: mise x -- cargo build --release --locked
