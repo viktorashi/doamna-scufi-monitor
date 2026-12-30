@@ -69,6 +69,7 @@ pub async fn actualizeaza(descarcator: &mut Descarcator, stare: Stare) {
         }
         let firmware = firmware_nou(descarcator, &stare, &semnare).await;
         if matches!(firmware, Ok(true)) {
+            Coada.notify(Eveniment::FirmwareNou).await;
             reporneste().await;
         }
         if config.is_ok() && firmware.is_ok() {
