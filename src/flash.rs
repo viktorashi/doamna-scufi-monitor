@@ -27,6 +27,8 @@ pub fn porneste_flash(peripheral: FLASH<'static>) -> (&'static FlashPartajat, Pa
         Flash::new(peripheral, FlashConfig::default()).expect("flash initialization failed");
     let mut buffer = [0; PARTITION_TABLE_MAX_LEN];
     let table = read_partition_table(&mut flash, &mut buffer).expect("cannot read partition table");
+    // Only these strings have to match the `Name` column of partitions.csv. Rust
+    // names, like the `Partitii` fields, can be renamed freely.
     let gaseste = |nume| {
         table
             .iter()
