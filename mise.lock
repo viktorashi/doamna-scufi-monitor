@@ -144,7 +144,7 @@ url_api = "https://api.github.com/repos/esp-rs/espup/releases/assets/681905198"
 [[tools.prek]]
 version = "0.6.2"
 backend = "aqua:j178/prek"
-specifiers = ["latest"]
+specifiers = ["0.6.2"]
 
 [tools.prek."platforms.linux-arm64"]
 checksum = "sha256:1e26cae7fefd0055291923dd0b2492dad502696a7acc29d64bc9110218f61712"
