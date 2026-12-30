@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+#MISE description="Rebuild a release from its tag and compare it with what was published"
+#USAGE arg "<tag>" help="Release tag, e.g. v70"
+set -euo pipefail
+
+tag=${usage_tag:?}
+tmp=$(mktemp -d)
+trap 'git worktree remove --force "$tmp/src" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+git fetch -q origin tag "$tag"
+git worktree add -q --detach "$tmp/src" "$tag"
+gh release download "$tag" --pattern firmware.bin --dir "$tmp"
+cd "$tmp/src"
+mise trust -q
+FIRMWARE_VERSION=${tag#v} mise x -- cargo build --release --locked
+mise x -- espflash save-image --chip esp32 \
+    target/xtensa-esp32-none-elf/release/doamna-scufileasa-proiect-esp32 "$tmp/local.bin"
+cmp "$tmp/local.bin" "$tmp/firmware.bin"
+echo "REPRODUCED: $tag is byte for byte what the source builds"

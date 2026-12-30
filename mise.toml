@@ -25,6 +25,9 @@ prek = "0.6.2"
 # override that file anyway.
 RUSTUP_TOOLCHAIN = "esp-{{vars.esp}}"
 _.source = "./export-esp.sh"
+# The build date baked into the firmware is the commit's, so rebuilding a commit
+# gives the same bytes.
+SOURCE_DATE_EPOCH = "{{ exec(command='git log -1 --format=%ct') }}"
 
 [tasks.setup-esp]
 description = "Install the custom `esp` Rust toolchain and Xtensa tools via espup"

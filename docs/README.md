@@ -65,19 +65,28 @@ gh pr create --fill
 gh pr merge --squash --auto
 ```
 
-`main` e protejat: se intra doar prin PR cu CI-ul (`ci`) verde. La merge,
-workflow-ul `release` publica firmware-ul. Versiunea e numarul de commituri.
+`main` e protejat: se intra doar prin PR cu CI-ul (`ci`) verde si la zi cu `main`.
+La merge, workflow-ul `release` publica firmware-ul, cu config-ul din release-ul
+anterior. Versiunea e numarul de commituri.
 
 - se instaleaza doar o versiune mai mare, semnata cu cheia din `secrete/`
-- vine "Am instalat firmware nou" dupa ce a pornit cu bine
-- daca nu porneste, bootloaderul revine la cel vechi; dupa 2 incercari versiunea e sarita
+- **proba**: firmware-ul nou e confirmat abia dupa 10 minute de mers si dupa ce a
+  ajuns la un release semnat. Pana atunci orice restart (panic, watchdawg, priza
+  scoasa) readuce firmware-ul vechi; la fel daca in 30 de minute nu a reusit
+- dupa confirmare, 3 caderi la rand (fara 10 minute de mers intre ele) readuc tot
+  imaginea cealalta
+- o versiune care a esuat de 3 ori e sarita
+- vine "Am instalat firmware nou" cand trece proba
+- ca sa revii de la o versiune proasta: `git revert`, PR, merge
+
+Un release se reconstruieste bit cu bit din tag: `mise run reproduce v<N>`.
 
 ### Doar config (parola / retea / topic / DSN)
 
 Nu e nevoie de commit:
 
 1. Schimbi secretul in GitHub: `SSID`, `PASSWORD`, `NTFY_TOPIC_URL` sau `SENTRY_DSN`.
-2. `gh workflow run release` (sau Actions -> `release` -> Run workflow). Inlocuieste
+2. `gh workflow run config` (sau Actions -> `config` -> Run workflow). Inlocuieste
    doar `config.bin` din release-ul curent.
 3. Repornesti placa. Vine "Am primit config nou" (pe topicul vechi).
 4. **Abia acum** schimbi parola in router. Placa tine si reteaua veche, si pe cea noua.
@@ -148,6 +157,13 @@ Nu sterge cheile sau config-ul. Daca sunt mai multe placi conectate, alege cu
 `ESPFLASH_PORT=/dev/ttyUSB1`.
 
 Nu verifica butonul si presul apasate de un om.
+
+Ca sa verifici ca un update prost chiar se intoarce (nu publica nimic):
+
+```sh
+tests/revenire.sh            # un update care crapa, ~5 minute
+tests/revenire.sh confirma   # un update bun trece proba, ~15 minute
+```
 
 ### Boardul in sine
 

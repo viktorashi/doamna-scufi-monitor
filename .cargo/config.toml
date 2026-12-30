@@ -8,7 +8,12 @@ rustflags = ["-C", "link-arg=-nostartfiles"]
 [build]
 target = "xtensa-esp32-none-elf"
 
+# Keeps the builder's directories out of the binary.
+[profile.release]
+trim-paths = "all"
+
 [unstable]
+trim-paths = true
 build-std = ["alloc", "core"]
 
 [alias]
@@ -16,6 +21,7 @@ build-std = ["alloc", "core"]
 sigilare = [
   "run",
   "-q",
+  "--locked",
   "--manifest-path",
   "unelte/Cargo.toml",
   "--target",
@@ -28,6 +34,7 @@ sigilare = [
 test-esp = [
   "test",
   "--release",
+  "--locked",
   "--test",
   "placa",
   "--config",
@@ -36,6 +43,7 @@ test-esp = [
 # This project rebuilds core for ESP32; host tests need a matching host std.
 host-test = [
   "test",
+  "--locked",
   "--manifest-path",
   "tests/host/Cargo.toml",
   "--target",

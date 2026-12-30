@@ -22,7 +22,7 @@ const REDIRECTARI_MAX: usize = 4;
 const TLS_CITIRE: usize = 16 * 1024 + 256;
 const TLS_SCRIERE: usize = 4096;
 // GitHub sends several KiB of response headers, and signed asset URLs near 1 KiB.
-const ANTET: usize = 8192;
+const ANTET: usize = 12 * 1024;
 type Adresa = String<1536>;
 
 pub enum Eroare {

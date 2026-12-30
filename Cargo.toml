@@ -15,6 +15,10 @@ test = false
 bench = false
 test = false
 
+[features]
+# A firmware that crashes, for `tests/revenire.sh`. Never released.
+sabotaj = []
+
 # Runs on the board, see `cargo test-esp`.
 [[test]]
 name = "placa"
