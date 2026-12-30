@@ -26,6 +26,13 @@ extern crate alloc;
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
 
+#[cfg(test)]
+// sa treaca mai rpd testele ca nu mai suport
+const CPU_CLOCK: CpuClock = CpuClock::max();
+
+#[cfg(not(test))]
+const CPU_CLOCK: CpuClock = CpuClock::_80MHz;
+
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     salveaza_si_reporneste(info)
@@ -45,7 +52,7 @@ async fn sabotaj() {
 #[esp_rtos::main]
 async fn main(spawner: Spawner) -> ! {
     // The box runs on mains but stays warm: the slowest clock is plenty here.
-    let config = esp_hal::Config::default().with_cpu_clock(CpuClock::_80MHz);
+    let config = esp_hal::Config::default().with_cpu_clock(CPU_CLOCK);
     let peripherals = esp_hal::init(config);
 
     let caini = da_drumu_la_caini(peripherals.RTC_TIMER, peripherals.TIMG1);
