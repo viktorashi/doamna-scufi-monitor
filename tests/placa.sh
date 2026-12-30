@@ -34,6 +34,6 @@ if [ -n "$rezultat" ]; then
     echo "BOARD FAILED: $rezultat" >&2
     exit 1
 fi
-cargo build --release
+cargo build --release --locked
 flash target/xtensa-esp32-none-elf/release/doamna-scufileasa-proiect-esp32
 echo "BOARD OK, application flashed back"

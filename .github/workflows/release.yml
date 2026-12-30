@@ -46,7 +46,7 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then
               echo "EXISTA=1" >>"$GITHUB_ENV"
           else
-              FIRMWARE_VERSION=$VERSION mise x -- cargo build --release
+              FIRMWARE_VERSION=$VERSION mise x -- cargo build --release --locked
               mise x -- espflash save-image --chip esp32 "$ELF" out/firmware.bin
               # Only for decoding backtraces of this exact build.
               cp "$ELF" out/firmware.elf
