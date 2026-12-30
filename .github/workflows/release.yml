@@ -1,27 +1,20 @@
-# Publishes what the ESP pulls at boot: the firmware, its signed manifest and the
-# encrypted config built from the repository secrets. Runs on every merge into
-# main. After changing only a secret, run it by hand: that replaces just the
-# config of the current version.
+# A merge into main publishes a new firmware, which the board installs at its next
+# start. The config is carried over unchanged: see config.yml.
 name: release
 on:
   push:
     branches: [main]
     paths-ignore: ["docs/**", "**.md"]
-  workflow_dispatch:
 
 permissions:
   contents: write
 
+# Shared with config.yml: they write to the same releases.
 concurrency: release
 
 jobs:
-  ci:
-    uses: ./.github/workflows/ci.yml
-
   release:
-    needs: ci
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
       ELF: target/xtensa-esp32-none-elf/release/doamna-scufileasa-proiect-esp32
@@ -30,57 +23,33 @@ jobs:
         with:
           # The firmware version is the commit count.
           fetch-depth: 0
-      - uses: jdx/mise-action@v5
-        with:
-          version: 2026.11.7
-      - run: mise run setup-esp
-        env:
-          # Anonymous GitHub API calls from shared runners hit the rate limit.
-          GITHUB_TOKEN: ${{ github.token }}
-      - name: Version
+      - uses: ./.github/actions/esp
+      - name: Build
         run: |
-          echo "VERSION=$(git rev-list --count HEAD)" >>"$GITHUB_ENV"
+          VERSION=$(git rev-list --count HEAD)
+          echo "VERSION=$VERSION" >>"$GITHUB_ENV"
           mkdir out
-      - name: Build firmware
-        run: |
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-              echo "EXISTA=1" >>"$GITHUB_ENV"
-          else
-              FIRMWARE_VERSION=$VERSION mise x -- cargo build --release --locked
-              mise x -- espflash save-image --chip esp32 "$ELF" out/firmware.bin
-              # Only for decoding backtraces of this exact build.
-              cp "$ELF" out/firmware.elf
-          fi
-      - name: Seal
+          FIRMWARE_VERSION=$VERSION mise x -- cargo build --release --locked
+          mise x -- espflash save-image --chip esp32 "$ELF" out/firmware.bin
+          # Only for decoding backtraces of this exact build.
+          cp "$ELF" out/firmware.elf
+      - name: Sign
         env:
-          SSID: ${{ secrets.SSID }}
-          PASSWORD: ${{ secrets.PASSWORD }}
-          NTFY_TOPIC_URL: ${{ secrets.NTFY_TOPIC_URL }}
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
-          ESP_CONFIG_PUBKEY: ${{ vars.ESP_CONFIG_PUBKEY }}
         run: |
-          seal() {
-              printenv SIGNING_KEY | openssl pkey -outform DER | tail -c 32 |
-                  mise x -- cargo sigilare "$@"
-          }
-          if [ -f out/firmware.bin ]; then
-              seal manifest "$VERSION" out/firmware.bin out/manifest.bin
-          fi
-          seal config "$(date +%s)" out/config.bin
+          printenv SIGNING_KEY | openssl pkey -outform DER | tail -c 32 |
+              mise x -- cargo sigilare manifest "$VERSION" out/firmware.bin out/manifest.bin
+      - name: Carry over the config
+        run: gh release download --pattern config.bin --dir out
+      - name: Publish
+        # Stays a draft until every file is uploaded.
+        run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "v$VERSION" --notes "" --latest
       - name: Upload debug symbols to Sentry
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
         run: |
-          if [ -n "$SENTRY_AUTH_TOKEN" ] && [ -f out/firmware.elf ]; then
-              mise x -- sentry-cli debug-files upload --include-sources out/firmware.elf
+          if [ -n "$SENTRY_AUTH_TOKEN" ]; then
+              mise x -- sentry-cli debug-files upload out/firmware.elf
           fi
-      - name: Publish
-        run: |
-          [ -n "${EXISTA:-}" ] ||
-              gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "v$VERSION" --notes ""
-          gh release upload "v$VERSION" out/* --clobber
-          # Visible only once every file is there.
-          gh release edit "v$VERSION" --draft=false --latest

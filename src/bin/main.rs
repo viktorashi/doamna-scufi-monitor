@@ -13,7 +13,7 @@
 
 use doamna_scufileasa_proiect_esp32::*;
 use embassy_executor::Spawner;
-use embassy_futures::join::join5;
+use embassy_futures::join::{join, join5};
 use esp_hal::{
     clock::CpuClock,
     gpio::{Input, InputConfig, Pull},
@@ -29,6 +29,13 @@ esp_bootloader_esp_idf::esp_app_desc!();
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     salveaza_si_reporneste(info)
+}
+
+#[cfg(feature = "sabotaj")]
+#[embassy_executor::task]
+async fn sabotaj() {
+    embassy_time::Timer::after(embassy_time::Duration::from_secs(20)).await;
+    panic!("sabotaj");
 }
 
 #[allow(
@@ -76,8 +83,12 @@ async fn main(spawner: Spawner) -> ! {
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0);
     log::info!("Embassy initialized! Firmware {VERSIUNE}");
+    // For `tests/revenire.sh`.
+    #[cfg(feature = "sabotaj")]
+    spawner.spawn(sabotaj().expect("spawned once"));
 
     let (flash, partitii) = porneste_flash(peripherals.FLASH);
+    let in_proba = verifica_plasa(flash).await;
     let (chei, setari) = {
         let mut flash = flash.lock().await;
         // Before Wi-Fi: the entropy source shares ADC hardware with the radio.
@@ -109,8 +120,14 @@ async fn main(spawner: Spawner) -> ! {
         };
         cu_telemetrie = dsn.is_some();
         spawner.spawn(
-            nor(Descarcator::new(stack), stare, dsn, jurnal_anterior)
-                .expect("cloud task already running"),
+            nor(
+                Descarcator::new(stack),
+                stare,
+                dsn,
+                jurnal_anterior,
+                in_proba,
+            )
+            .expect("cloud task already running"),
         );
     }
 
@@ -120,12 +137,6 @@ async fn main(spawner: Spawner) -> ! {
         .map(|(stack, retea)| NtfyNotifier::new(stack, &retea.ntfy));
     // let notifier = DebugNotifier;
 
-    // Booting this far is enough: waiting for Wi-Fi would roll back a good update
-    // whenever the router is down.
-    if confirma_firmware(&mut *flash.lock().await) {
-        Coada.notify(Eveniment::FirmwareNou).await;
-    }
-
     let scufileasa = PozitionatorScufileasa::new(flash, partitii.nvs, Coada).await;
     let butonul_sos = ButonSOS::new(buton_sos, Coada);
 
@@ -134,11 +145,14 @@ async fn main(spawner: Spawner) -> ! {
         butonul_sos.run(),
         Coada.run(notifier),
         // Without telemetry the report only goes to serial.
-        async {
-            if !cu_telemetrie {
-                raporteaza_crash(DebugRaportorCrash).await;
-            }
-        },
+        join(
+            async {
+                if !cu_telemetrie {
+                    raporteaza_crash(DebugRaportorCrash).await;
+                }
+            },
+            dovedeste(flash, in_proba),
+        ),
         caini.hraneste(),
     )
     .await

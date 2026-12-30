@@ -1,0 +1,20 @@
+name: ESP toolchain
+description: The tools from mise.toml and the Xtensa toolchain, cached.
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@v5
+      with:
+        # Keep equal to min_version in mise.toml.
+        version: 2026.11.7
+    - uses: actions/cache@v5
+      id: toolchain
+      with:
+        path: ~/.rustup/toolchains/esp-*
+        key: esp-toolchain-${{ runner.os }}-${{ hashFiles('mise.toml') }}
+    - if: steps.toolchain.outputs.cache-hit != 'true'
+      run: mise run setup-esp
+      shell: bash
+      env:
+        # Anonymous GitHub API calls from shared runners hit the rate limit.
+        GITHUB_TOKEN: ${{ github.token }}

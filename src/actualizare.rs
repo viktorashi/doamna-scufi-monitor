@@ -13,11 +13,13 @@ use crate::{
     descarcare::{Descarcator, Eroare},
     ota,
     pachet::{Config, MANIFEST, Manifest, PLIC_MAX, deschide_config},
+    proba::ACTUALIZARI_MERG,
 };
 
 const ELIBERARE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest/download/");
 const INCERCARI: u64 = 3;
-const INCERCARI_VERSIUNE: u32 = 2;
+// A power cut during probation also costs one.
+const INCERCARI_VERSIUNE: u32 = 3;
 pub const VERSIUNE: u32 = match u32::from_str_radix(env!("FIRMWARE_VERSION"), 10) {
     Ok(versiune) => versiune,
     Err(_) => panic!("FIRMWARE_VERSION must be a number"),
@@ -30,6 +32,26 @@ pub struct Stare {
     pub chei: Chei,
     /// The newest stored config, if any.
     pub config: Option<(u64, &'static Config)>,
+}
+
+/// Probation asks for proof that this firmware can still be replaced.
+pub async fn arata_ca_merge(descarcator: &mut Descarcator, stare: Stare) {
+    let Some(semnare) = stare.chei.semnare else {
+        return;
+    };
+    descarcator.asteapta_reteaua().await;
+    loop {
+        let manifest = descarca_mic::<MANIFEST>(descarcator, "manifest.bin").await;
+        let gresit = match manifest {
+            Ok(date) if Manifest::deschide(&date, &semnare).is_some() => break,
+            Ok(_) => Eroare::Refuzat,
+            Err(error) => error,
+        };
+        log::error!("Proba actualizare: {gresit}");
+        Timer::after(Duration::from_secs(60)).await;
+    }
+    log::info!("Proba: actualizarile merg");
+    ACTUALIZARI_MERG.signal(());
 }
 
 pub async fn actualizeaza(descarcator: &mut Descarcator, stare: Stare) {

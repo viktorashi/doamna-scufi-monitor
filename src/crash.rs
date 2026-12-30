@@ -9,7 +9,7 @@ use esp_hal::{rtc_cntl::SocResetReason, system::reset_reason};
 use heapless::{String, Vec};
 use portable_atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
 
-use crate::{VERSIUNE, sentry::IdDepanare};
+use crate::{VERSIUNE, proba::noteaza_cadere, sentry::IdDepanare};
 
 const CAPACITATE: usize = 512;
 
@@ -59,6 +59,7 @@ impl Write for Scriitor {
 
 pub fn salveaza_si_reporneste(info: &PanicInfo) -> ! {
     log::error!("{info}");
+    noteaza_cadere();
     LUNGIME.store(0, Relaxed);
     // Which firmware crashed: after a rollback another one reads the report.
     // The backtrace next: an exception message alone can fill the buffer.
@@ -88,6 +89,7 @@ pub fn noteaza_resetarea() {
     if let Some(motiv @ (CoreMwdt0 | CoreMwdt1 | CoreRtcWdt | CpuMwdt0 | Cpu0RtcWdt | SysRtcWdt)) =
         reset_reason()
     {
+        noteaza_cadere();
         LUNGIME.store(0, Relaxed);
         let _ = write!(Scriitor, "fw {anterioara} resetat de watchdawg: {motiv:?}");
     }

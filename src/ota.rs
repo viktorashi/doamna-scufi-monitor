@@ -5,6 +5,23 @@ use esp_bootloader_esp_idf::{
 };
 use esp_hal::{Blocking, flash::Flash};
 
+/// A freshly installed image that has not been confirmed yet.
+pub fn in_proba(flash: &mut Flash<'_, Blocking>) -> bool {
+    let mut buffer = [0; PARTITION_TABLE_MAX_LEN];
+    OtaUpdater::new(flash, &mut buffer)
+        .and_then(|mut ota| ota.current_ota_state())
+        .is_ok_and(|stare| stare == OtaImageState::PendingVerify)
+}
+
+/// Back to the image in the other slot, which already proved itself. The
+/// bootloader refuses it if it is not a whole image.
+pub fn revino(flash: &mut Flash<'_, Blocking>) -> Result<(), Error> {
+    let mut buffer = [0; PARTITION_TABLE_MAX_LEN];
+    let mut ota = OtaUpdater::new(flash, &mut buffer)?;
+    ota.activate_next_partition()?;
+    ota.set_current_ota_state(OtaImageState::Valid)
+}
+
 /// Keeps the running image. An unconfirmed update is rolled back by the
 /// bootloader on the next reset. `true` the first time a new image gets here.
 pub fn confirma_firmware(flash: &mut Flash<'_, Blocking>) -> bool {

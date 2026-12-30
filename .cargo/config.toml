@@ -8,7 +8,12 @@ rustflags = ["-C", "link-arg=-nostartfiles"]
 [build]
 target = "xtensa-esp32-none-elf"
 
+# Keeps the builder's directories out of the binary.
+[profile.release]
+trim-paths = "all"
+
 [unstable]
+trim-paths = true
 build-std = ["alloc", "core"]
 
 [alias]
