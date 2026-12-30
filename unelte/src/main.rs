@@ -16,7 +16,10 @@ fn var(nume: &str) -> String {
 
 fn hex32(text: &str) -> [u8; 32] {
     let text = text.trim();
-    assert!(text.len() == 64 && text.is_ascii(), "expected 64 hex digits");
+    assert!(
+        text.len() == 64 && text.is_ascii(),
+        "expected 64 hex digits"
+    );
     std::array::from_fn(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).expect("hex digit"))
 }
 

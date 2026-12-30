@@ -9,7 +9,9 @@ flash() {
 }
 
 flash "$1"
-exec 3< <(exec timeout 180 espflash monitor --chip esp32 --non-interactive 2>&1)
+# In a terminal, `timeout` alone would move the monitor to a background process
+# group, where it gets stopped as soon as it touches the terminal.
+exec 3< <(exec timeout --foreground 180 espflash monitor --chip esp32 --non-interactive </dev/null 2>&1)
 monitor=$!
 rezultat="no verdict within 3 minutes, is a watchdawg not firing?"
 while read -r linie <&3; do
