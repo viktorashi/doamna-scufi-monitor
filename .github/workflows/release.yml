@@ -1,19 +1,23 @@
 # A merge into main publishes a new firmware, which the board installs at its next
-# start. The config is carried over unchanged: see config.yml.
+# start. The config is carried over unchanged: see config.yml. Once that worked, the
+# merged branch is deleted; after a failure, re-run the job.
 name: release
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**.md"]
+  # For merges made by ci.yml.
+  workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: read
 
 # Shared with config.yml: they write to the same releases.
 concurrency: release
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
@@ -22,13 +26,21 @@ jobs:
         with:
           # The firmware version is the commit count.
           fetch-depth: 0
+      # Docs change no firmware.
+      - run: |
+          if ! git diff --quiet HEAD^ -- . ':!docs' ':!*.md'; then
+              echo PUBLISH=true >>"$GITHUB_ENV"
+          fi
       - uses: ./.github/actions/esp
+        if: env.PUBLISH == 'true'
       - name: Build
+        if: env.PUBLISH == 'true'
         run: |
           VERSION=$(git rev-list --count HEAD)
           echo "VERSION=$VERSION" >>"$GITHUB_ENV"
           FIRMWARE_VERSION=$VERSION mise run firmware
       - name: Sign
+        if: env.PUBLISH == 'true'
         env:
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
@@ -37,11 +49,14 @@ jobs:
           printenv SIGNING_KEY | openssl pkey -outform DER | tail -c 32 |
               cargo sigilare sursa "$VERSION" "$(mise-tasks/sursa)" out/sursa.bin
       - name: Carry over the config
+        if: env.PUBLISH == 'true'
         run: gh release download --pattern config.bin --dir out
       - name: Publish
+        if: env.PUBLISH == 'true'
         # Stays a draft until every file is uploaded.
         run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "v$VERSION" --notes "" --latest
       - name: Upload debug symbols to Sentry
+        if: env.PUBLISH == 'true'
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
@@ -50,3 +65,11 @@ jobs:
           if [ -n "$SENTRY_AUTH_TOKEN" ]; then
               sentry-cli debug-files upload out/firmware.elf
           fi
+      - name: Delete the merged branch
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+              --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | .head.ref' |
+              while read -r branch; do
+                  gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" ||
+                      echo "$branch is already gone"
+              done
