@@ -16,6 +16,7 @@ use embassy_executor::Spawner;
 use embassy_futures::join::join3;
 use embassy_time::{Duration, Timer};
 use esp_hal::{
+    clock::CpuClock,
     gpio::{Input, InputConfig, Pull},
     peripherals::{ADC1, FLASH, I2S0, Peripherals, RNG, TIMG0, TIMG1, WIFI},
     timer::timg::{TimerGroup, Wdt},
@@ -176,7 +177,9 @@ async fn testeaza(placa: Placa) {
 
 #[esp_rtos::main]
 async fn main(_spawner: Spawner) -> ! {
-    let peripherals: Peripherals = esp_hal::init(esp_hal::Config::default());
+    // Faster than the application on purpose; each firmware sets its own at boot.
+    let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
+    let peripherals: Peripherals = esp_hal::init(config);
     let caini = da_drumu_la_caini(peripherals.RTC_TIMER, peripherals.TIMG1);
     noteaza_resetarea();
     porneste_jurnal();

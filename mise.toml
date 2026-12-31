@@ -25,6 +25,9 @@ sentry-cli = "3.8.4"
 prek = "0.6.2"
 
 [env]
+# Serial speed for flashing, for everything that runs espflash. Lower it if
+# flashing fails on another cable or adapter. Log speed is not affected.
+ESPFLASH_BAUD = "921600"
 # Instead of a rust-toolchain.toml: mise sets this variable itself, which would
 # override that file anyway.
 RUSTUP_TOOLCHAIN = "esp-{{vars.esp}}"
