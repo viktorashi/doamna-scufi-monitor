@@ -62,3 +62,7 @@ run = '''
        prek run --all-files --hook-stage "$s"
      done
 '''
+
+[tasks.kill-cargo-lock]
+description = "Kill running cargo processes that hold the build directory lock"
+run = "pkill -x cargo || echo 'No cargo process running'"
