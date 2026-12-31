@@ -68,8 +68,11 @@ apoi cineva o scoate din priza si o baga la loc.
 git switch -c ce-fac
 # commit-uri
 gh pr create --fill
-gh pr merge --squash --auto
 ```
+
+PR-ul se merge-uieste singur (squash) cand trece CI, iar branch-ul e sters dupa ce
+reuseste si release-ul. Un draft asteapta. PR-urile care schimba `.github/workflows`
+le merge-uiesti tu (`gh pr merge --squash --auto`): token-ul din Actions n-are voie.
 
 `main` e protejat
 La merge, workflow-ul `release` publica firmware-ul, cu config-ul din release-ul anterior. Versiunea e numarul de commituri de pe `main`.
