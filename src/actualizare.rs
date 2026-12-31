@@ -106,21 +106,21 @@ async fn reporneste() -> ! {
     esp_hal::system::software_reset()
 }
 
-fn adresa(nume: &str) -> Result<String<200>, Eroare> {
+fn adresa(fisier: ReleaseAssetFile) -> Result<String<200>, Eroare> {
     let mut url = String::new();
     url.push_str(RELEASE)
-        .and_then(|()| url.push_str(nume))
+        .and_then(|()| url.push_str(fisier.into()))
         .map_err(|_| Eroare::Redirectare)?;
     Ok(url)
 }
 
 async fn descarca_mic<const N: usize>(
     descarcator: &mut Descarcator,
-    nume: ReleaseAssetFile,
+    fisier: ReleaseAssetFile,
 ) -> Result<Vec<u8, N>, Eroare> {
     let mut date = Vec::new();
     descarcator
-        .descarca(&adresa(nume.into())?, async |bucata| {
+        .descarca(&adresa(fisier)?, async |bucata| {
             date.extend_from_slice(bucata).map_err(|_| Eroare::Refuzat)
         })
         .await?;
@@ -188,16 +188,13 @@ async fn firmware_nou(
     log::info!("Descarc firmware {}", manifest.versiune);
     let mut amprenta = Sha256::new();
     descarcator
-        .descarca(
-            &adresa(ReleaseAssetFile::Firmware.into())?,
-            async |bucata| {
-                if scriitor.lungime() + bucata.len() as u32 > manifest.marime {
-                    return Err(Eroare::Refuzat);
-                }
-                amprenta.update(bucata);
-                Ok(scriitor.adauga(bucata).await?)
-            },
-        )
+        .descarca(&adresa(ReleaseAssetFile::Firmware)?, async |bucata| {
+            if scriitor.lungime() + bucata.len() as u32 > manifest.marime {
+                return Err(Eroare::Refuzat);
+            }
+            amprenta.update(bucata);
+            Ok(scriitor.adauga(bucata).await?)
+        })
         .await?;
     if scriitor.lungime() != manifest.marime || amprenta.finalize()[..] != manifest.amprenta {
         return Err(Eroare::Refuzat);

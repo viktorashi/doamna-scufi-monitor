@@ -1,29 +1,20 @@
-/// Writes each number once: the header text is made from the discriminant.
-macro_rules! priority {
-    ($($(#[$atribut:meta])* $nume:ident = $valoare:literal,)+) => {
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-        #[repr(u8)]
-        pub enum Priority {
-            $($(#[$atribut])* $nume = $valoare,)+
-        }
+use strum::IntoStaticStr;
 
-        impl Priority {
-            pub const fn as_header_value(self) -> &'static str {
-                match self {
-                    $(Self::$nume => stringify!($valoare),)+
-                }
-            }
-        }
-    };
-}
-
-priority! {
-    Min = 1,
-    Low = 2,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, IntoStaticStr)]
+#[strum(const_into_str)]
+#[repr(u8)]
+pub enum Priority {
+    #[strum(serialize = "1")]
+    Min,
+    #[strum(serialize = "2")]
+    Low,
     #[default]
-    Default = 3,
-    High = 4,
-    Max = 5,
+    #[strum(serialize = "3")]
+    Default,
+    #[strum(serialize = "4")]
+    High,
+    #[strum(serialize = "5")]
+    Max,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +37,6 @@ impl<'a> Notification<'a> {
     }
 
     pub const fn priority_header(self) -> (&'static str, &'static str) {
-        ("Priority", self.priority.as_header_value())
+        ("Priority", self.priority.into_str())
     }
 }

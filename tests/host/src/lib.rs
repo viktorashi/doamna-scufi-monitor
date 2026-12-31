@@ -29,7 +29,7 @@ mod tests {
             (Priority::Max, 5, "5"),
         ] {
             assert_eq!(priority as u8, value);
-            assert_eq!(priority.as_header_value(), header);
+            assert_eq!(priority.into_str(), header);
             let notification = Notification::new("test", priority);
             assert_eq!(notification.message(), "test");
             assert_eq!(notification.priority(), priority);

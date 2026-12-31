@@ -22,16 +22,27 @@ use esp_hal::{
 };
 use esp_radio::wifi::{WifiController, scan::ScanConfig};
 use portable_atomic::AtomicU32;
+use strum::{FromRepr, IntoStaticStr};
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-/// What the report after each hang must contain, in the order of `blocheaza`.
-const ASTEPTAT: [&str; 4] = [
-    "watchdawg de task",
-    "watchdawg de intreruperi",
-    "CoreMwdt1",
-    "SysRtcWdt",
-];
+/// The hangs, in the order they are tried. Each string is what the report after
+/// that one must contain.
+#[derive(Clone, Copy, FromRepr, IntoStaticStr)]
+enum Blocaj {
+    /// The executor is stuck.
+    #[strum(serialize = "watchdawg de task")]
+    Executor,
+    /// Masks the priority 1 timer interrupt.
+    #[strum(serialize = "watchdawg de intreruperi")]
+    Intreruperi,
+    /// Masks everything, so only a hardware reset is left.
+    #[strum(serialize = "CoreMwdt1")]
+    Tot,
+    /// Same, without the first two layers.
+    #[strum(serialize = "SysRtcWdt")]
+    DoarRtc,
+}
 
 /// Hangs done so far. Kept across resets, zeroed by power-on.
 #[esp_hal::ram(unstable(rtc_fast, persistent))]
@@ -69,10 +80,11 @@ impl RaportorCrash for Verificator {
             return Err(Netrimis);
         }
         RAPORT_PRIMIT.store(true, Ordering::Relaxed);
-        let Some(asteptat) = pasul().checked_sub(1).and_then(|i| ASTEPTAT.get(i)) else {
+        let Some(blocaj) = pasul().checked_sub(1).and_then(Blocaj::from_repr) else {
             log::error!("TEST FAIL: raport neasteptat: {raport}");
             return Ok(());
         };
+        let asteptat: &str = blocaj.into();
         let versiune = raport
             .strip_prefix("fw ")
             .and_then(|rest| rest.split(' ').next())
@@ -122,22 +134,18 @@ async fn verifica_hardware(placa: Placa) {
     verifica(retele > 0, "radioul vede retele Wi-Fi");
 }
 
-fn blocheaza(pas: usize) {
-    PASUL.store(pas as u32 + 1, Ordering::Relaxed);
+fn blocheaza(blocaj: Blocaj) {
+    PASUL.store(blocaj as u32 + 1, Ordering::Relaxed);
     #[allow(clippy::empty_loop, reason = "hanging is the point")]
-    match pas {
-        // The executor is stuck.
-        0 => loop {},
-        // Masks the priority 1 timer interrupt.
-        1 => {
+    match blocaj {
+        Blocaj::Executor => loop {},
+        Blocaj::Intreruperi => {
             // SAFETY: never returns, so the level needs no restoring.
             unsafe { core::arch::asm!("rsil {0}, 2", out(reg) _) };
             loop {}
         }
-        // Masks everything, so only a hardware reset is left.
-        2 => critical_section::with(|_| loop {}),
-        // Same, without the first two layers.
-        _ => {
+        Blocaj::Tot => critical_section::with(|_| loop {}),
+        Blocaj::DoarRtc => {
             Wdt::<TIMG0<'static>>::new().disable();
             Wdt::<TIMG1<'static>>::new().disable();
             critical_section::with(|_| loop {})
@@ -152,10 +160,15 @@ async fn testeaza(placa: Placa) {
     }
     // Long enough for the refused report to be offered again.
     Timer::after(Duration::from_secs(8)).await;
-    if pas > 0 && !RAPORT_PRIMIT.load(Ordering::Relaxed) {
-        log::error!("TEST FAIL: lipseste raportul pentru {}", ASTEPTAT[pas - 1]);
-    } else if pas < ASTEPTAT.len() {
-        blocheaza(pas);
+    let neraportat = pas
+        .checked_sub(1)
+        .filter(|_| !RAPORT_PRIMIT.load(Ordering::Relaxed))
+        .and_then(Blocaj::from_repr);
+    if let Some(blocaj) = neraportat {
+        let asteptat: &str = blocaj.into();
+        log::error!("TEST FAIL: lipseste raportul pentru {asteptat}");
+    } else if let Some(blocaj) = Blocaj::from_repr(pas) {
+        blocheaza(blocaj);
     } else {
         log::error!("TEST PASS");
     }

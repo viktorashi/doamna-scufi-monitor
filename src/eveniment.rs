@@ -1,3 +1,5 @@
+use strum::IntoStaticStr;
+
 use crate::Pozitie;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -7,11 +9,15 @@ pub enum Severitate {
     Urgent,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, IntoStaticStr)]
 pub enum Eveniment {
+    #[strum(transparent)]
     Pozitie(Pozitie),
+    #[strum(serialize = "SOS! Doamna Scufi a apasat butonul de urgenta")]
     Sos,
+    #[strum(serialize = "Am primit config nou si repornesc. Acum poti schimba parola.")]
     ConfigNou,
+    /// Its text is in `mesaj`: strum attributes cannot take `concat!`.
     FirmwareNou,
 }
 
@@ -20,22 +26,14 @@ impl Eveniment {
         matches!(self, Self::Sos)
     }
 
-    pub const fn mesaj(self) -> &'static str {
+    pub fn mesaj(self) -> &'static str {
         match self {
-            Self::Pozitie(Pozitie::Liber) => "Presul e liber",
-            Self::Pozitie(Pozitie::PusaPePres) => "Doamna Scufi a pus picioarele pe preș",
-            Self::Pozitie(Pozitie::PusaPePresMaiMult) => {
-                "BĂĂ VEZI stă Doamna Scufi pe preș de ceva timpp"
-            }
-            Self::Sos => "SOS! Doamna Scufi a apasat butonul de urgenta",
-            Self::ConfigNou => "Am primit config nou si repornesc. Acum poti schimba parola.",
-            Self::FirmwareNou => {
-                concat!(
-                    "Am instalat firmware v",
-                    env!("FIRMWARE_VERSION"),
-                    " si merge."
-                )
-            }
+            Self::FirmwareNou => concat!(
+                "Am instalat firmware v",
+                env!("FIRMWARE_VERSION"),
+                " si merge."
+            ),
+            altul => altul.into(),
         }
     }
 
