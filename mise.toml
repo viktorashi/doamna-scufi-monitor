@@ -10,8 +10,9 @@ esp = "1.100.0.0"
 [tools]
 # Only brings rustup, which espup needs; the project builds with the esp toolchain.
 # Nightly is for rustfmt.toml's nightly-only options (group_imports, imports_granularity).
+# mr_boxington: every cargo mise runs goes through mbx, the compiler cache.
 rust = [
-  { version = "1.101.0", profile = "minimal" },
+  { version = "1.101.0", profile = "minimal", mr_boxington = true },
   { version = "nightly", profile = "minimal", components = "rustfmt" },
 ]
 # The esp toolchain cannot provide it.
@@ -23,8 +24,12 @@ rust-analyzer = "2026-12-21"
 gh = "2.108.0"
 sentry-cli = "3.8.4"
 prek = "0.6.2"
+mr-boxington = "2.6.1"
 
 [env]
+# Serial speed for flashing, for everything that runs espflash. Lower it if
+# flashing fails on another cable or adapter. Log speed is not affected.
+ESPFLASH_BAUD = "921600"
 # Instead of a rust-toolchain.toml: mise sets this variable itself, which would
 # override that file anyway.
 RUSTUP_TOOLCHAIN = "esp-{{vars.esp}}"
@@ -32,6 +37,24 @@ _.source = "./export-esp.sh"
 # The build date baked into the firmware is the commit's, so rebuilding a commit
 # gives the same bytes.
 SOURCE_DATE_EPOCH = "{{ exec(command='git log -1 --format=%ct') }}"
+
+[tasks.check]
+description = "Everything CI checks: the pre-commit and pre-push hooks, on all files"
+run = [
+  "prek run --all-files --hook-stage pre-commit",
+  "prek run --all-files --hook-stage pre-push",
+]
+
+[tasks.firmware]
+description = "Build the release firmware and its OTA image into out/"
+run = """
+cargo build --release --locked
+mkdir -p out
+elf=target/xtensa-esp32-none-elf/release/doamna-scufileasa-proiect-esp32
+espflash save-image --chip esp32 "$elf" out/firmware.bin
+# Only for decoding backtraces of this exact build.
+cp "$elf" out/firmware.elf
+"""
 
 [tasks.setup-esp]
 description = "Install the custom `esp` Rust toolchain and Xtensa tools via espup"
@@ -66,3 +89,9 @@ run = '''
 [tasks.kill-cargo-lock]
 description = "Kill running cargo processes that hold the build directory lock"
 run = "pkill -x cargo || echo 'No cargo process running'"
+
+[tasks.test-esp]
+run = "cargo test-esp"
+
+[tasks.test-host]
+run = "cargo test-host"

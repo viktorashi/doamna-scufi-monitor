@@ -19,23 +19,4 @@ jobs:
           # The build date comes from the commit.
           fetch-depth: 0
       - uses: ./.github/actions/esp
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            . -> target
-            tests/host -> target
-      - run: shellcheck mise-tasks/* tests/*.sh
-      - uses: j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87 # v3.1.3
-        with:
-          # Same as mise.toml.
-          prek-version: 0.6.2
-          extra-args: --all-files --stage pre-commit
-      - uses: j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87 # v3.1.3
-        with:
-          prek-version: 0.6.2
-          extra-args: --all-files cargo-clippy-release
-      - run: git diff --exit-code
-      - run: mise x -- cargo host-test
-      # The board tests cannot run here, but they must keep compiling.
-      - run: mise x -- cargo clippy --release --locked --test placa -- -D warnings
-      - run: mise x -- cargo clippy --release --locked --features sabotaj -- -D warnings
+      - run: mise run check

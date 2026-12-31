@@ -1,5 +1,5 @@
 name: ESP toolchain
-description: The tools from mise.toml and the Xtensa toolchain, cached.
+description: The tools from mise.toml, the Xtensa toolchain and the compiler cache.
 runs:
   using: composite
   steps:
@@ -18,3 +18,14 @@ runs:
       env:
         # Anonymous GitHub API calls from shared runners hit the rate limit.
         GITHUB_TOKEN: ${{ github.token }}
+    # Compiler outputs in the GitHub Actions cache. After the toolchain, because
+    # the key follows the rustc on PATH. Pushes to main save entries every run
+    # restores; a pull request saves too, into a scope only it can read.
+    - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1
+      with:
+        # Not the default "target": there are several workspaces here.
+        github-cache-mode: objects
+        save-on-pull-request: "true"
+        # One cache per job: ci and release run together on a merge and would
+        # otherwise race for one key.
+        cache-generation: ${{ github.job }}
