@@ -105,6 +105,10 @@ strum = { version = "0.27", features = ["derive"], default-features = false }
 # Always build with some optimizations enabled.
 opt-level = "s"
 
+# Takes 10 minutes to compile at "s" with debug info and assertions, seconds at 3.
+[profile.dev.package.p384]
+opt-level = 3
+
 # esp-radio's Wi-Fi blobs require optimization level 2 or 3.
 [profile.dev.package.esp-radio]
 opt-level = 3
