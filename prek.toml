@@ -8,6 +8,10 @@ hooks = [
   { id = "cargo-clippy", name = "cargo clippy (firmware)", language = "system", entry = "cargo clippy --locked -- -D warnings", pass_filenames = false, stages = [
     "pre-push",
   ], files = "\\.rs$" },
+  # Only CI asks for this one, by id: `prek run cargo-clippy-release`.
+  { id = "cargo-clippy-release", name = "cargo clippy --release (firmware)", language = "system", entry = "cargo clippy --release --locked -- -D warnings", pass_filenames = false, stages = [
+    "manual",
+  ], files = "\\.rs$" },
   { id = "cargo-clippy-host-tests", name = "cargo clippy (tests/host)", language = "system", entry = "cargo clippy --locked --manifest-path tests/host/Cargo.toml --target host-tuple -Z build-std=std -- -D warnings", pass_filenames = false, stages = [
     "pre-push",
   ], files = "\\.rs$" },
