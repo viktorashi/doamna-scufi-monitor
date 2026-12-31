@@ -19,8 +19,8 @@ pub struct Pini<Presiune, Sos> {
 macro_rules! pini {
     ($peripherals:ident) => {
         $crate::Pini {
-            placa_presiune: $peripherals.GPIO18,
-            buton_sos: $peripherals.GPIO0,
+            placa_presiune: $peripherals.GPIO0,
+            buton_sos: $peripherals.GPIO18,
         }
     };
 }
