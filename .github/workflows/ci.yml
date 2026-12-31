@@ -19,15 +19,4 @@ jobs:
           # The build date comes from the commit.
           fetch-depth: 0
       - uses: ./.github/actions/esp
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            . -> target
-            tests/host -> target
-      - run: shellcheck mise-tasks/* tests/*.sh
-      - run: mise x -- cargo fmt --check
-      - run: mise x -- cargo host-test
-      - run: mise x -- cargo clippy --release --locked -- -D warnings
-      # The board tests cannot run here, but they must keep compiling.
-      - run: mise x -- cargo clippy --release --locked --test placa -- -D warnings
-      - run: mise x -- cargo clippy --release --locked --features sabotaj -- -D warnings
+      - run: mise run check

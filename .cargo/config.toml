@@ -17,6 +17,19 @@ trim-paths = true
 build-std = ["alloc", "core"]
 
 [alias]
+# Repo automation: tidy, and whatever else lands in xtask/src/main.rs.
+xtask = [
+  "run",
+  "-q",
+  "--locked",
+  "--manifest-path",
+  "xtask/Cargo.toml",
+  "--target",
+  "host-tuple",
+  "-Z",
+  "build-std=std",
+  "--",
+]
 # Host tool that seals configs and manifests; see unelte/src/main.rs.
 sigilare = [
   "run",
@@ -41,7 +54,7 @@ test-esp = [
   "target.xtensa-esp32-none-elf.runner='tests/placa.sh'",
 ]
 # This project rebuilds core for ESP32; host tests need a matching host std.
-host-test = [
+test-host = [
   "test",
   "--locked",
   "--manifest-path",

@@ -2,22 +2,34 @@
 
 extern crate alloc;
 
-/// The GPIOs of the pressure plate and the SOS button, in this order. Change them
-/// here: the application and the board test both use this.
+/// What each wired GPIO is used for.
+pub struct Pini<Presiune, Sos> {
+    /// Input of the pressure plate (`Pres`).
+    pub placa_presiune: Presiune,
+    /// Input of the SOS button (`ButonSOS`).
+    pub buton_sos: Sos,
+}
+
+/// Builds [`Pini`] from the peripherals. Change the GPIOs here: the application
+/// and the board test both use this.
 ///
 /// Test setup for now (GPIO0 is the BOOT button); the real plate will likely use
 /// one of GPIO4, GPIO18, GPIO21 or GPIO27.
 #[macro_export]
 macro_rules! pini {
     ($peripherals:ident) => {
-        ($peripherals.GPIO18, $peripherals.GPIO0)
+        $crate::Pini {
+            placa_presiune: $peripherals.GPIO0,
+            buton_sos: $peripherals.GPIO18,
+        }
     };
 }
 
 mod actualizare;
 mod buton_sos;
 mod cfg_layout;
-mod chei;
+mod chei_crypto;
+mod cloud;
 mod coada;
 mod crash;
 mod descarcare;
@@ -26,7 +38,6 @@ mod flash;
 mod http;
 mod jurnal;
 mod network;
-mod nor;
 mod notifier;
 mod ntfy;
 pub mod ntfy_sdk_core;
@@ -45,7 +56,8 @@ mod watchdawg;
 
 pub use actualizare::{Stare, VERSIUNE};
 pub use buton_sos::ButonSOS;
-pub use chei::pregateste_chei;
+pub use chei_crypto::pregateste_chei;
+pub use cloud::cloud;
 pub use coada::Coada;
 pub use crash::{
     DebugRaportorCrash, Netrimis, RaportorCrash, noteaza_resetarea, raporteaza_crash,
@@ -56,7 +68,6 @@ pub use eveniment::{Eveniment, Severitate};
 pub use flash::{FlashPartajat, Partitii, porneste_flash};
 pub use jurnal::porneste_jurnal;
 pub use network::start as porneste_retea;
-pub use nor::nor;
 pub use notifier::{DebugNotifier, Notifier};
 pub use ntfy::NtfyNotifier;
 pub use pozitie::Pozitie;

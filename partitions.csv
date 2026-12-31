@@ -1,5 +1,6 @@
 # OTA cannot move partitions: changing this needs the USB cable.
 # nvs must start at 0x9000, or espflash moves the partition table away from 0x8000.
+# The names are looked up as strings in src/flash.rs, and `cfg` also in mise-tasks/.
 # Name,   Type, SubType, Offset,   Size
 nvs,      data, nvs,     0x9000,   0x4000,
 otadata,  data, ota,     0xd000,   0x2000,

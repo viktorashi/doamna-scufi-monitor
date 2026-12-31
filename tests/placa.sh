@@ -8,6 +8,18 @@ flash() {
         --partition-table partitions.csv --erase-data-parts ota "$1"
 }
 
+tmp=$(mktemp -d)
+# The monitor leaves the terminal in raw mode when killed.
+terminal=$(stty -g 2>/dev/null </dev/tty) || terminal=
+repara_terminalul() {
+    [ -z "$terminal" ] || stty "$terminal" </dev/tty
+}
+trap 'repara_terminalul; rm -rf "$tmp"' EXIT
+
+# `cargo test` also built the application, from the same sources as the test. Set
+# it aside now, so edits or builds made while the test runs do not reach the board.
+cp target/xtensa-esp32-none-elf/release/doamna-scufileasa-proiect-esp32 "$tmp/aplicatia"
+
 flash "$1"
 # In a terminal, `timeout` alone would move the monitor to a background process
 # group, where it gets stopped as soon as it touches the terminal.
@@ -29,11 +41,12 @@ while read -r linie <&3; do
     esac
 done
 kill "$monitor" 2>/dev/null || true
+wait "$monitor" 2>/dev/null || true
+repara_terminalul
 
 if [ -n "$rezultat" ]; then
     echo "BOARD FAILED: $rezultat" >&2
     exit 1
 fi
-cargo build --release --locked
-flash target/xtensa-esp32-none-elf/release/doamna-scufileasa-proiect-esp32
+flash "$tmp/aplicatia"
 echo "BOARD OK, application flashed back"

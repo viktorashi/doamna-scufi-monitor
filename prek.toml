@@ -1,11 +1,23 @@
+# The one list of checks: git runs them on commit and push, CI runs the same
+# through `mise run check`.
+default_stages = ["pre-commit"]
+
 [[repos]]
 repo = "local"
 hooks = [
-  { id = "cargo-fmt", name = "cargo fmt (firmware)", language = "system", entry = "cargo fmt --all", pass_filenames = false, files = "\\.rs$" },
-  { id = "cargo-fmt-host-tests", name = "cargo fmt (tests/host)", language = "system", entry = "cargo fmt --manifest-path tests/host/Cargo.toml --all", pass_filenames = false, files = "\\.rs$" },
-  { id = "cargo-fmt-unelte", name = "cargo fmt (unelte)", language = "system", entry = "cargo fmt --manifest-path unelte/Cargo.toml --all", pass_filenames = false, files = "\\.rs$" },
+  { id = "cargo-tidy", name = "cargo tidy (firmware)", language = "system", entry = "cargo xtask tidy", pass_filenames = false, files = "\\.rs$" },
+  { id = "cargo-tidy-host-tests", name = "cargo tidy (tests/host)", language = "system", entry = "cargo xtask tidy --manifest-path tests/host/Cargo.toml --host", pass_filenames = false, files = "\\.rs$" },
+  { id = "cargo-tidy-unelte", name = "cargo tidy (unelte)", language = "system", entry = "cargo xtask tidy --manifest-path unelte/Cargo.toml --host", pass_filenames = false, files = "\\.rs$" },
 
-  { id = "cargo-clippy", name = "cargo clippy (firmware)", language = "system", entry = "cargo clippy --locked -- -D warnings", pass_filenames = false, stages = [
+  # --release, as that is what gets published.
+  { id = "cargo-clippy", name = "cargo clippy (firmware)", language = "system", entry = "cargo clippy --release --locked -- -D warnings", pass_filenames = false, stages = [
+    "pre-push",
+  ], files = "\\.rs$" },
+  # The board tests and the sabotaged build need a board to run, but must keep compiling.
+  { id = "cargo-clippy-board-tests", name = "cargo clippy (board tests)", language = "system", entry = "cargo clippy --release --locked --test placa -- -D warnings", pass_filenames = false, stages = [
+    "pre-push",
+  ], files = "\\.rs$" },
+  { id = "cargo-clippy-sabotaj", name = "cargo clippy (sabotaj)", language = "system", entry = "cargo clippy --release --locked --features sabotaj -- -D warnings", pass_filenames = false, stages = [
     "pre-push",
   ], files = "\\.rs$" },
   { id = "cargo-clippy-host-tests", name = "cargo clippy (tests/host)", language = "system", entry = "cargo clippy --locked --manifest-path tests/host/Cargo.toml --target host-tuple -Z build-std=std -- -D warnings", pass_filenames = false, stages = [
@@ -14,4 +26,8 @@ hooks = [
   { id = "cargo-clippy-unelte", name = "cargo clippy (unelte)", language = "system", entry = "cargo clippy --locked --manifest-path unelte/Cargo.toml --target host-tuple -Z build-std=std -- -D warnings", pass_filenames = false, stages = [
     "pre-push",
   ], files = "\\.rs$" },
+  { id = "cargo-test-host", name = "cargo test-host", language = "system", entry = "cargo test-host", pass_filenames = false, stages = [
+    "pre-push",
+  ], files = "\\.rs$" },
+  { id = "shellcheck", name = "shellcheck", language = "system", entry = "shellcheck", files = "^(mise-tasks/|tests/.*\\.sh$)" },
 ]

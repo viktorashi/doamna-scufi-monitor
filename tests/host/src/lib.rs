@@ -20,16 +20,15 @@ mod tests {
     };
 
     #[test]
-    fn ntfy_priorities_use_the_official_numeric_wire_values() {
-        for (priority, value, header) in [
-            (Priority::Min, 1, "1"),
-            (Priority::Low, 2, "2"),
-            (Priority::Default, 3, "3"),
-            (Priority::High, 4, "4"),
-            (Priority::Max, 5, "5"),
+    fn ntfy_priorities_use_the_official_wire_values() {
+        for (priority, header) in [
+            (Priority::Min, "1"),
+            (Priority::Low, "2"),
+            (Priority::Default, "3"),
+            (Priority::High, "4"),
+            (Priority::Max, "5"),
         ] {
-            assert_eq!(priority as u8, value);
-            assert_eq!(priority.as_header_value(), header);
+            assert_eq!(priority.into_str(), header);
             let notification = Notification::new("test", priority);
             assert_eq!(notification.message(), "test");
             assert_eq!(notification.priority(), priority);

@@ -1,4 +1,5 @@
 use alloc::{boxed::Box, vec};
+
 use embassy_net::{
     Stack,
     dns::DnsSocket,
@@ -6,6 +7,7 @@ use embassy_net::{
 };
 use embassy_time::{Duration, with_timeout};
 use embedded_io_async::Read;
+use esp_bootloader_esp_idf::partitions;
 use esp_hal::rng::Rng;
 use heapless::String;
 use reqwless::{
@@ -33,6 +35,12 @@ pub enum Eroare {
     Flash,
     /// The caller refused the data.
     Refuzat,
+}
+
+impl From<partitions::Error> for Eroare {
+    fn from(_: partitions::Error) -> Self {
+        Self::Flash
+    }
 }
 
 impl core::fmt::Display for Eroare {

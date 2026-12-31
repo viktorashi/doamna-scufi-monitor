@@ -1,6 +1,7 @@
 # will have compiled files and executables
 debug/
 target/
+out/
 .env
 
 # Keys and generated artifacts: the local source of truth, never published.

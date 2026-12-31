@@ -1,20 +1,20 @@
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+use strum::IntoStaticStr;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, IntoStaticStr)]
+#[strum(const_into_str)]
 #[repr(u8)]
 pub enum Priority {
-    Min = 1,
+    #[strum(serialize = "1")]
+    Min,
+    #[strum(serialize = "2")]
     Low,
     #[default]
+    #[strum(serialize = "3")]
     Default,
+    #[strum(serialize = "4")]
     High,
+    #[strum(serialize = "5")]
     Max,
-}
-
-impl Priority {
-    pub const fn as_header_value(self) -> &'static str {
-        // Priorities are contiguous from 1 to 5; these are their text forms.
-        const VALUES: [&str; 5] = ["1", "2", "3", "4", "5"];
-        VALUES[self as usize - 1]
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +37,6 @@ impl<'a> Notification<'a> {
     }
 
     pub const fn priority_header(self) -> (&'static str, &'static str) {
-        ("Priority", self.priority.as_header_value())
+        ("Priority", self.priority.into_str())
     }
 }

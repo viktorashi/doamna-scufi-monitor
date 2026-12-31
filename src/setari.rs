@@ -1,13 +1,8 @@
-use esp_bootloader_esp_idf::partitions::PartitionEntry;
 use esp_hal::{Blocking, flash::Flash};
 use heapless::Vec;
 use static_cell::StaticCell;
 
-use crate::{
-    cfg_layout::CONFIG,
-    chei::Chei,
-    pachet::{Config, PLIC_MAX, deschide_config},
-};
+use crate::{Partitii, chei_crypto::Chei, pachet::Config};
 
 /// Newest first. The older one is the fallback while a password is changing.
 pub type Retele = Vec<Config, 2>;
@@ -22,34 +17,20 @@ pub struct Setari {
 /// secret is kept in plaintext.
 pub fn incarca_retele(
     flash: &mut Flash<'_, Blocking>,
-    partition: PartitionEntry,
+    partitii: Partitii,
     chei: Option<Chei>,
 ) -> Setari {
     static RETELE: StaticCell<Retele> = StaticCell::new();
     let retele = RETELE.init(Retele::new());
     let mut versiune_noua = None;
-    let Some(Chei {
-        secret,
-        semnare: Some(semnare),
-    }) = chei
-    else {
+    let Some((chei, semnare)) = chei.and_then(|chei| Some((chei, chei.semnare_public?))) else {
         log::error!("Config: lipsesc cheile, ruleaza task-urile cheie-*");
         return Setari {
             retele,
             versiune: None,
         };
     };
-    let Ok(mut cfg) = partition.as_flash_region(flash) else {
-        return Setari {
-            retele,
-            versiune: None,
-        };
-    };
-    let mut sloturi = CONFIG.map(|adresa| {
-        let mut plic = [0; PLIC_MAX];
-        cfg.read(adresa, &mut plic).ok()?;
-        deschide_config(&plic, &secret, &semnare)
-    });
+    let mut sloturi = partitii.configuri(flash, &chei, &semnare);
     sloturi.sort_unstable_by_key(|slot| core::cmp::Reverse(slot.as_ref().map(|(v, _)| *v)));
     for (versiune, config) in sloturi.into_iter().flatten() {
         log::info!("Config versiunea {versiune} incarcat");

@@ -1,22 +1,31 @@
 //! Pull-based updates: once per boot, look at the latest GitHub release.
 
-use alloc::vec;
 use embassy_time::{Duration, Instant, Timer};
-use esp_bootloader_esp_idf::partitions::PartitionEntry;
 use heapless::{String, Vec};
 use sha2::{Digest, Sha256};
+use strum::IntoStaticStr;
 
 use crate::{
     Coada, Eveniment, FlashPartajat, Notifier, Partitii,
-    cfg_layout::{CONFIG, INCERCARI_OTA, SECTOR},
-    chei::Chei,
+    chei_crypto::Chei,
     descarcare::{Descarcator, Eroare},
-    ota,
+    flash::ScriitorFirmware,
     pachet::{Config, MANIFEST, Manifest, PLIC_MAX, deschide_config},
     proba::ACTUALIZARI_MERG,
 };
 
-const ELIBERARE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest/download/");
+// gets filled by Cargo.toml's package.
+const RELEASE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest/download/");
+// Release assets.
+#[derive(IntoStaticStr)]
+enum ReleaseAssetFile {
+    #[strum(serialize = "config.bin")]
+    Config,
+    #[strum(serialize = "manifest.bin")]
+    Manifest,
+    #[strum(serialize = "firmware.bin")]
+    Firmware,
+}
 const INCERCARI: u64 = 3;
 // A power cut during probation also costs one.
 const INCERCARI_VERSIUNE: u32 = 3;
@@ -29,22 +38,20 @@ pub const VERSIUNE: u32 = match u32::from_str_radix(env!("FIRMWARE_VERSION"), 10
 pub struct Stare {
     pub flash: &'static FlashPartajat,
     pub partitii: Partitii,
-    pub chei: Chei,
+    pub chei_crypto: Chei,
     /// The newest stored config, if any.
     pub config: Option<(u64, &'static Config)>,
 }
 
 /// Probation asks for proof that this firmware can still be replaced.
 pub async fn arata_ca_merge(descarcator: &mut Descarcator, stare: Stare) {
-    let Some(semnare) = stare.chei.semnare else {
+    let Some(semnare) = stare.chei_crypto.semnare_public else {
         return;
     };
     descarcator.asteapta_reteaua().await;
     loop {
-        let manifest = descarca_mic::<MANIFEST>(descarcator, "manifest.bin").await;
-        let gresit = match manifest {
-            Ok(date) if Manifest::deschide(&date, &semnare).is_some() => break,
-            Ok(_) => Eroare::Refuzat,
+        let gresit = match descarca_manifest(descarcator, &semnare).await {
+            Ok(_) => break,
             Err(error) => error,
         };
         log::error!("Proba actualizare: {gresit}");
@@ -55,20 +62,21 @@ pub async fn arata_ca_merge(descarcator: &mut Descarcator, stare: Stare) {
 }
 
 pub async fn actualizeaza(descarcator: &mut Descarcator, stare: Stare) {
-    let Some(semnare) = stare.chei.semnare else {
+    let Some(semnare_public) = stare.chei_crypto.semnare_public else {
         return;
     };
     descarcator.asteapta_reteaua().await;
     for incercare in 1..=INCERCARI {
         let inceput = Instant::now();
         // Separate checks, so a problem with one does not hold back the other.
-        let config = config_nou(descarcator, &stare, &semnare).await;
+        let config = config_nou(descarcator, &stare, &semnare_public).await;
         if matches!(config, Ok(true)) {
             Coada.notify(Eveniment::ConfigNou).await;
             reporneste().await;
         }
-        let firmware = firmware_nou(descarcator, &stare, &semnare).await;
+        let firmware = firmware_nou(descarcator, &stare, &semnare_public).await;
         if matches!(firmware, Ok(true)) {
+            Coada.notify(Eveniment::FirmwareNou).await;
             reporneste().await;
         }
         if config.is_ok() && firmware.is_ok() {
@@ -98,36 +106,44 @@ async fn reporneste() -> ! {
     esp_hal::system::software_reset()
 }
 
-fn adresa(nume: &str) -> Result<String<200>, Eroare> {
+fn adresa(fisier: ReleaseAssetFile) -> Result<String<200>, Eroare> {
     let mut url = String::new();
-    url.push_str(ELIBERARE)
-        .and_then(|()| url.push_str(nume))
+    url.push_str(RELEASE)
+        .and_then(|()| url.push_str(fisier.into()))
         .map_err(|_| Eroare::Redirectare)?;
     Ok(url)
 }
 
 async fn descarca_mic<const N: usize>(
     descarcator: &mut Descarcator,
-    nume: &str,
+    fisier: ReleaseAssetFile,
 ) -> Result<Vec<u8, N>, Eroare> {
     let mut date = Vec::new();
     descarcator
-        .descarca(&adresa(nume)?, async |bucata| {
+        .descarca(&adresa(fisier)?, async |bucata| {
             date.extend_from_slice(bucata).map_err(|_| Eroare::Refuzat)
         })
         .await?;
     Ok(date)
 }
 
+async fn descarca_manifest(
+    descarcator: &mut Descarcator,
+    semnare: &[u8; 32],
+) -> Result<Manifest, Eroare> {
+    let date = descarca_mic::<MANIFEST>(descarcator, ReleaseAssetFile::Manifest).await?;
+    Manifest::deschide(&date, semnare).ok_or(Eroare::Refuzat)
+}
+
 /// Stores a newer, different config over the oldest slot. `true` if it did.
 async fn config_nou(
     descarcator: &mut Descarcator,
     stare: &Stare,
-    semnare: &[u8; 32],
+    semnare_public: &[u8; 32],
 ) -> Result<bool, Eroare> {
-    let plic = descarca_mic::<PLIC_MAX>(descarcator, "config.bin").await?;
+    let plic = descarca_mic::<PLIC_MAX>(descarcator, ReleaseAssetFile::Config).await?;
     let (versiune, config) =
-        deschide_config(&plic, &stare.chei.secret, semnare).ok_or(Eroare::Refuzat)?;
+        deschide_config(&plic, &stare.chei_crypto.secret, semnare_public).ok_or(Eroare::Refuzat)?;
     // Older versions are replays; equal contents need no reboot.
     if stare
         .config
@@ -136,24 +152,12 @@ async fn config_nou(
         return Ok(false);
     }
 
-    let mut flash = stare.flash.lock().await;
-    let mut cfg = stare
-        .partitii
-        .cfg
-        .as_flash_region(&mut flash)
-        .map_err(|_| Eroare::Flash)?;
-    let versiuni = CONFIG.map(|adresa| {
-        let mut date = [0; PLIC_MAX];
-        cfg.read(adresa, &mut date).ok()?;
-        deschide_config(&date, &stare.chei.secret, semnare).map(|(versiune, _)| versiune)
-    });
-    let tinta = CONFIG[usize::from(versiuni[1] < versiuni[0])];
-    // Flash writes are whole words.
-    let mut date = [0xff; PLIC_MAX];
-    date[..plic.len()].copy_from_slice(&plic);
-    cfg.erase(tinta, tinta + SECTOR)
-        .and_then(|()| cfg.write(tinta, &date))
-        .map_err(|_| Eroare::Flash)?;
+    stare.partitii.salveaza_config(
+        &mut *stare.flash.lock().await,
+        &stare.chei_crypto,
+        semnare_public,
+        &plic,
+    )?;
     log::info!("Config versiunea {versiune} salvat");
     Ok(true)
 }
@@ -165,99 +169,40 @@ async fn firmware_nou(
     stare: &Stare,
     semnare: &[u8; 32],
 ) -> Result<bool, Eroare> {
-    let date = descarca_mic::<MANIFEST>(descarcator, "manifest.bin").await?;
-    let manifest = Manifest::deschide(&date, semnare).ok_or(Eroare::Refuzat)?;
+    let manifest = descarca_manifest(descarcator, semnare).await?;
     if manifest.versiune <= VERSIUNE {
         return Ok(false);
     }
-    let incercari = incercari_versiune(stare, manifest.versiune).await;
+    let incercari = stare
+        .partitii
+        .incercari_ota(&mut *stare.flash.lock().await, manifest.versiune);
     if incercari >= INCERCARI_VERSIUNE {
         log::error!("Firmware {} a esuat deja, il sar", manifest.versiune);
         return Ok(false);
     }
-    let slot = ota::slot_liber(&mut *stare.flash.lock().await).map_err(|_| Eroare::Flash)?;
-    let partitie = stare.partitii.ota[slot];
-    if manifest.marime > partitie.len() {
+    let mut scriitor = ScriitorFirmware::nou(stare.flash, &stare.partitii).await?;
+    if manifest.marime > scriitor.capacitate() {
         return Err(Eroare::Refuzat);
     }
 
     log::info!("Descarc firmware {}", manifest.versiune);
-    let mut sector = vec![0xff; SECTOR as usize].into_boxed_slice();
-    let (mut plin, mut scris) = (0, 0);
     let mut amprenta = Sha256::new();
     descarcator
-        .descarca(&adresa("firmware.bin")?, async |mut bucata| {
-            if scris + (plin + bucata.len()) as u32 > manifest.marime {
+        .descarca(&adresa(ReleaseAssetFile::Firmware)?, async |bucata| {
+            if scriitor.lungime() + bucata.len() as u32 > manifest.marime {
                 return Err(Eroare::Refuzat);
             }
             amprenta.update(bucata);
-            while !bucata.is_empty() {
-                let n = bucata.len().min(sector.len() - plin);
-                sector[plin..plin + n].copy_from_slice(&bucata[..n]);
-                (plin, bucata) = (plin + n, &bucata[n..]);
-                if plin == sector.len() {
-                    scrie_sector(stare.flash, partitie, scris, &sector).await?;
-                    (plin, scris) = (0, scris + SECTOR);
-                }
-            }
-            Ok(())
+            Ok(scriitor.adauga(bucata).await?)
         })
         .await?;
-    if scris + plin as u32 != manifest.marime || amprenta.finalize()[..] != manifest.amprenta {
+    if scriitor.lungime() != manifest.marime || amprenta.finalize()[..] != manifest.amprenta {
         return Err(Eroare::Refuzat);
     }
-    if plin > 0 {
-        sector[plin..].fill(0xff);
-        scrie_sector(stare.flash, partitie, scris, &sector).await?;
-    }
+    scriitor.termina().await?;
 
-    // Count before activating: the new image might never come back here.
-    let mut flash = stare.flash.lock().await;
-    let mut inregistrare = [0; 12];
-    inregistrare[..4].copy_from_slice(b"SCT1");
-    inregistrare[4..8].copy_from_slice(&manifest.versiune.to_le_bytes());
-    inregistrare[8..].copy_from_slice(&(incercari + 1).to_le_bytes());
-    let mut cfg = stare
+    stare
         .partitii
-        .cfg
-        .as_flash_region(&mut flash)
-        .map_err(|_| Eroare::Flash)?;
-    cfg.erase(INCERCARI_OTA, INCERCARI_OTA + SECTOR)
-        .and_then(|()| cfg.write(INCERCARI_OTA, &inregistrare))
-        .map_err(|_| Eroare::Flash)?;
-    ota::activeaza(&mut flash).map_err(|_| Eroare::Flash)?;
+        .activeaza_firmware(&mut *stare.flash.lock().await, manifest.versiune)?;
     Ok(true)
-}
-
-async fn incercari_versiune(stare: &Stare, versiune: u32) -> u32 {
-    let mut flash = stare.flash.lock().await;
-    let mut date = [0; 12];
-    let citit = stare
-        .partitii
-        .cfg
-        .as_flash_region(&mut flash)
-        .is_ok_and(|mut cfg| cfg.read(INCERCARI_OTA, &mut date).is_ok());
-    if citit && date[..4] == *b"SCT1" && date[4..8] == versiune.to_le_bytes() {
-        u32::from_le_bytes([date[8], date[9], date[10], date[11]])
-    } else {
-        0
-    }
-}
-
-/// Locks the flash per sector, so a button press is saved without waiting for
-/// the whole download.
-async fn scrie_sector(
-    flash: &'static FlashPartajat,
-    partitie: PartitionEntry,
-    offset: u32,
-    date: &[u8],
-) -> Result<(), Eroare> {
-    let mut flash = flash.lock().await;
-    let mut regiune = partitie
-        .as_flash_region(&mut flash)
-        .map_err(|_| Eroare::Flash)?;
-    regiune
-        .erase(offset, offset + SECTOR)
-        .and_then(|()| regiune.write(offset, date))
-        .map_err(|_| Eroare::Flash)
 }

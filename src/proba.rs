@@ -33,7 +33,7 @@ pub(crate) fn noteaza_cadere() {
 /// Call before anything that could crash. `true` while on probation.
 pub async fn verifica_plasa(flash: &'static FlashPartajat) -> bool {
     let mut flash = flash.lock().await;
-    let in_proba = ota::in_proba(&mut flash);
+    let in_proba = ota::in_probation(&mut flash);
     // On probation the bootloader already does this after one crash.
     if !in_proba && CADERI.load(Relaxed) >= CADERI_MAX {
         CADERI.store(0, Relaxed);

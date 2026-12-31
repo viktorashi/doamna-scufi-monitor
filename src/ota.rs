@@ -6,7 +6,7 @@ use esp_bootloader_esp_idf::{
 use esp_hal::{Blocking, flash::Flash};
 
 /// A freshly installed image that has not been confirmed yet.
-pub fn in_proba(flash: &mut Flash<'_, Blocking>) -> bool {
+pub fn in_probation(flash: &mut Flash<'_, Blocking>) -> bool {
     let mut buffer = [0; PARTITION_TABLE_MAX_LEN];
     OtaUpdater::new(flash, &mut buffer)
         .and_then(|mut ota| ota.current_ota_state())
