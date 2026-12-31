@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+#MISE description="Seal .env for the ESP and write it over USB"
+# Idempotent: secrete/config.bin is rebuilt only when the values or keys change.
+set -euo pipefail
+
+[ -f .env ] || { echo "Copy .env.example to .env and fill it in" >&2; exit 1; }
+[ -f secrete/esp-config.pub ] || { echo "Run 'mise run cheie-esp' first" >&2; exit 1; }
+[ -f secrete/release-signing.pem ] || { echo "Run 'mise run cheie-semnare' first" >&2; exit 1; }
+set -a
+# shellcheck disable=SC1091
+. ./.env
+set +a
+ESP_CONFIG_PUBKEY=$(cat secrete/esp-config.pub)
+export ESP_CONFIG_PUBKEY
+
+amprenta=$(
+    {
+        printf '%s\0' "$SSID" "$PASSWORD" "$NTFY_TOPIC_URL" "${SENTRY_DSN:-}" "$ESP_CONFIG_PUBKEY"
+        cat secrete/release-signing.pub
+    } | sha256sum | cut -d' ' -f1
+)
+if [ ! -f secrete/config.bin ] || [ "$(cat secrete/config.sha256 2>/dev/null || true)" != "$amprenta" ]; then
+    openssl pkey -in secrete/release-signing.pem -outform DER | tail -c 32 |
+        cargo sigilare config "$(date +%s)" secrete/config.bin
+    echo "$amprenta" >secrete/config.sha256
+    echo "Sealed a new secrete/config.bin"
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+baza=$(awk -F, '$1 == "cfg" { gsub(/ /, "", $4); print $4 }' partitions.csv)
+marime=$(stat -c %s secrete/config.bin)
+tinta=
+versiune_minima=
+# The two slots from src/cfg_layout.rs: keep the newer one, replace the other.
+for offset in 0x2000 0x3000; do
+    adresa=$(printf '0x%x' $((baza + offset)))
+    espflash read-flash --chip esp32 --non-interactive "$adresa" "$marime" "$tmp/slot" >/dev/null
+    if cmp -s "$tmp/slot" secrete/config.bin; then
+        echo "ESP: already has this config"
+        tinta=
+        break
+    fi
+    versiune=0
+    if [ "$(head -c 4 "$tmp/slot")" = SCF1 ]; then
+        versiune=$(od -An -tu8 -j4 -N8 "$tmp/slot" | tr -d ' ')
+    fi
+    if [ -z "$versiune_minima" ] || [ "$versiune" -lt "$versiune_minima" ]; then
+        versiune_minima=$versiune
+        tinta=$adresa
+    fi
+done
+if [ -n "$tinta" ]; then
+    espflash write-bin --chip esp32 --non-interactive "$tinta" secrete/config.bin
+fi
