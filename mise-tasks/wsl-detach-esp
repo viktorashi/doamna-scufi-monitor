@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+#MISE description="Detach every CP210x USB-UART bridge (ESP32 dev boards) from WSL"
+# A file task: mise.toml is part of the firmware source id, see mise-tasks/sursa.
+set -euo pipefail
+
+powershell.exe usbipd detach --hardware-id 10c4:ea60
+sleep 2
+
+# Replugging can leave a port in WSL that Windows no longer knows about.
+vhci=/sys/devices/platform/vhci_hcd.0
+while read -r _ port _ _ _ _ busid; do
+    dev=/sys/bus/usb/devices/$busid
+    [ "$(cat "$dev/idVendor" "$dev/idProduct" 2>/dev/null | tr -d '\n')" = 10c4ea60 ] || continue
+    echo "Removing the leftover port of $busid"
+    echo "$((10#$port))" | sudo tee "$vhci/detach" >/dev/null
+done <"$vhci/status"
