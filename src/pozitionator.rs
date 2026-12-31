@@ -50,7 +50,9 @@ impl<N: Notifier> PozitionatorScufileasa<N> {
         if self.pozitie == new_position {
             return;
         }
-        self.notifier.notify(Eveniment::Pozitie(new_position)).await;
+        if new_position != Pozitie::Liber {
+            self.notifier.notify(Eveniment::Pozitie(new_position)).await;
+        }
         self.storage.save_to_flash(new_position).await;
         self.pozitie = new_position;
     }
