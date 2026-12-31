@@ -29,8 +29,8 @@ jobs:
           VERSION=$(git rev-list --count HEAD)
           echo "VERSION=$VERSION" >>"$GITHUB_ENV"
           mkdir out
-          FIRMWARE_VERSION=$VERSION mise x -- cargo build --release --locked
-          mise x -- espflash save-image --chip esp32 "$ELF" out/firmware.bin
+          FIRMWARE_VERSION=$VERSION cargo build --release --locked
+          espflash save-image --chip esp32 "$ELF" out/firmware.bin
           # Only for decoding backtraces of this exact build.
           cp "$ELF" out/firmware.elf
       - name: Sign
@@ -38,7 +38,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           printenv SIGNING_KEY | openssl pkey -outform DER | tail -c 32 |
-              mise x -- cargo sigilare manifest "$VERSION" out/firmware.bin out/manifest.bin
+              cargo sigilare manifest "$VERSION" out/firmware.bin out/manifest.bin
       - name: Carry over the config
         run: gh release download --pattern config.bin --dir out
       - name: Publish
@@ -51,5 +51,5 @@ jobs:
           SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
         run: |
           if [ -n "$SENTRY_AUTH_TOKEN" ]; then
-              mise x -- sentry-cli debug-files upload out/firmware.elf
+              sentry-cli debug-files upload out/firmware.elf
           fi
