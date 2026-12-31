@@ -17,7 +17,6 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
-      ELF: target/xtensa-esp32-none-elf/release/doamna-scufileasa-proiect-esp32
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,11 +27,7 @@ jobs:
         run: |
           VERSION=$(git rev-list --count HEAD)
           echo "VERSION=$VERSION" >>"$GITHUB_ENV"
-          mkdir out
-          FIRMWARE_VERSION=$VERSION cargo build --release --locked
-          espflash save-image --chip esp32 "$ELF" out/firmware.bin
-          # Only for decoding backtraces of this exact build.
-          cp "$ELF" out/firmware.elf
+          FIRMWARE_VERSION=$VERSION mise run firmware
       - name: Sign
         env:
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}

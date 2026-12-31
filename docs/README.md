@@ -28,7 +28,13 @@ It expects a 2.4 GHz WPA2 personal network.
 `host-side` tests, without an ESP32 or Wi-Fi credentials:
 
 ```sh
-cargo host-test
+cargo test-host
+```
+
+Tot ce verifica CI-ul (aceleasi hook-uri ca la commit si push):
+
+```sh
+mise run check
 ```
 
 Am nu merge `cargo test` normal fiindca asta ar incearca sa dea build la teste cu targetul hostului de dev,in loc de targetu de `ESP`, deci n-ar rula pe PCu de dev

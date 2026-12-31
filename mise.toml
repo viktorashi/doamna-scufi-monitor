@@ -38,6 +38,24 @@ _.source = "./export-esp.sh"
 # gives the same bytes.
 SOURCE_DATE_EPOCH = "{{ exec(command='git log -1 --format=%ct') }}"
 
+[tasks.check]
+description = "Everything CI checks: the pre-commit and pre-push hooks, on all files"
+run = [
+  "prek run --all-files --hook-stage pre-commit",
+  "prek run --all-files --hook-stage pre-push",
+]
+
+[tasks.firmware]
+description = "Build the release firmware and its OTA image into out/"
+run = """
+cargo build --release --locked
+mkdir -p out
+elf=target/xtensa-esp32-none-elf/release/doamna-scufileasa-proiect-esp32
+espflash save-image --chip esp32 "$elf" out/firmware.bin
+# Only for decoding backtraces of this exact build.
+cp "$elf" out/firmware.elf
+"""
+
 [tasks.setup-esp]
 description = "Install the custom `esp` Rust toolchain and Xtensa tools via espup"
 run = "espup install --targets esp32 --toolchain-version {{vars.esp}} --name esp-{{vars.esp}} --export-file /dev/null"
