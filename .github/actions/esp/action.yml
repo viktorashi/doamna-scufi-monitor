@@ -26,3 +26,6 @@ runs:
         # Not the default "target": there are several workspaces here.
         github-cache-mode: objects
         save-on-pull-request: "true"
+        # One cache per job: ci and release run together on a merge and would
+        # otherwise race for one key.
+        cache-generation: ${{ github.job }}
