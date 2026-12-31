@@ -72,9 +72,12 @@ gh pr merge --squash --auto
 ```
 
 `main` e protejat
-La merge, workflow-ul `release` publica firmware-ul, cu config-ul din release-ul anterior. Versiunea e numarul de commituri.
+La merge, workflow-ul `release` publica firmware-ul, cu config-ul din release-ul anterior. Versiunea e numarul de commituri de pe `main`.
 
 - se instaleaza doar o versiune mai mare, semnata cu cheia din `secrete/`
+- un release din aceleasi surse ca ce ruleaza deja e sarit (`mise run sursa`, publicat
+  ca `sursa.bin`): ce ai pus pe USB nu se mai descarca o data dupa push si merge
+- versiunea unui build local e a commit-ului de pe `main` din care pleci
 - **proba**: firmware-ul nou e confirmat abia dupa 10 minute de mers si dupa ce a
   ajuns la un release semnat. Pana atunci orice restart (panic, watchdawg, priza
   scoasa) readuce firmware-ul vechi; la fel daca in 30 de minute nu a reusit

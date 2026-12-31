@@ -25,6 +25,8 @@ enum ReleaseAssetFile {
     Manifest,
     #[strum(serialize = "firmware.bin")]
     Firmware,
+    #[strum(serialize = "sursa.bin")]
+    Source,
 }
 const INCERCARI: u64 = 3;
 // A power cut during probation also costs one.
@@ -33,6 +35,8 @@ pub const VERSIUNE: u32 = match u32::from_str_radix(env!("FIRMWARE_VERSION"), 10
     Ok(versiune) => versiune,
     Err(_) => panic!("FIRMWARE_VERSION must be a number"),
 };
+
+const SURSA: &str = env!("FIRMWARE_SOURCE");
 
 #[derive(Clone, Copy)]
 pub struct Stare {
@@ -162,6 +166,22 @@ async fn config_nou(
     Ok(true)
 }
 
+/// Whether that release was built from the running firmware's sources, e.g.
+/// flashed over USB before it got released.
+async fn aceeasi_sursa(
+    descarcator: &mut Descarcator,
+    semnare: &[u8; 32],
+    versiune: u32,
+) -> Result<bool, Eroare> {
+    let date = match descarca_mic::<MANIFEST>(descarcator, ReleaseAssetFile::Source).await {
+        // Releases from before this file existed.
+        Err(Eroare::Status(404)) => return Ok(false),
+        date => date?,
+    };
+    let sursa = Manifest::deschide(&date, semnare).ok_or(Eroare::Refuzat)?;
+    Ok(sursa.versiune == versiune && sursa.amprenta[..] == Sha256::digest(SURSA)[..])
+}
+
 /// Writes a newer signed firmware to the free slot and activates it. `true` if
 /// it did.
 async fn firmware_nou(
@@ -171,6 +191,10 @@ async fn firmware_nou(
 ) -> Result<bool, Eroare> {
     let manifest = descarca_manifest(descarcator, semnare).await?;
     if manifest.versiune <= VERSIUNE {
+        return Ok(false);
+    }
+    if aceeasi_sursa(descarcator, semnare, manifest.versiune).await? {
+        log::info!("Firmware {} are sursa mea, il am deja", manifest.versiune);
         return Ok(false);
     }
     let incercari = stare
