@@ -186,7 +186,7 @@ async fn main(_spawner: Spawner) -> ! {
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
     esp_rtos::start(TimerGroup::new(peripherals.TIMG0).timer0);
 
-    let (pin_pres, pin_sos) = pini!(peripherals);
+    let pini = pini!(peripherals);
     let tras_sus = InputConfig::default().with_pull(Pull::Up);
     let placa = Placa {
         flash: peripherals.FLASH,
@@ -194,8 +194,8 @@ async fn main(_spawner: Spawner) -> ! {
         adc: peripherals.ADC1,
         i2s: peripherals.I2S0,
         wifi: peripherals.WIFI,
-        pres: Input::new(pin_pres, tras_sus),
-        sos: Input::new(pin_sos, tras_sus),
+        pres: Input::new(pini.placa_presiune, tras_sus),
+        sos: Input::new(pini.buton_sos, tras_sus),
     };
 
     join3(

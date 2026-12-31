@@ -70,12 +70,12 @@ async fn main(spawner: Spawner) -> ! {
     let _gpio16 = peripherals.GPIO16;
     let _gpio20 = peripherals.GPIO20;
 
-    let (pin_pres, pin_buton_sos) = pini!(peripherals);
+    let pini = pini!(peripherals);
 
     let butoane_config = InputConfig::default().with_pull(Pull::Up);
 
-    let buton_pres = Input::new(pin_pres, butoane_config);
-    let buton_sos = Input::new(pin_buton_sos, butoane_config);
+    let buton_pres = Input::new(pini.placa_presiune, butoane_config);
+    let buton_sos = Input::new(pini.buton_sos, butoane_config);
 
     let presul = Pres::new(buton_pres);
 
