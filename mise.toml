@@ -10,8 +10,9 @@ esp = "1.100.0.0"
 [tools]
 # Only brings rustup, which espup needs; the project builds with the esp toolchain.
 # Nightly is for rustfmt.toml's nightly-only options (group_imports, imports_granularity).
+# mr_boxington: every cargo mise runs goes through mbx, the compiler cache.
 rust = [
-  { version = "1.101.0", profile = "minimal" },
+  { version = "1.101.0", profile = "minimal", mr_boxington = true },
   { version = "nightly", profile = "minimal", components = "rustfmt" },
 ]
 # The esp toolchain cannot provide it.
@@ -23,6 +24,7 @@ rust-analyzer = "2026-12-21"
 gh = "2.108.0"
 sentry-cli = "3.8.4"
 prek = "0.6.2"
+mr-boxington = "2.6.1"
 
 [env]
 # Serial speed for flashing, for everything that runs espflash. Lower it if
