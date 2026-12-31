@@ -2,24 +2,47 @@ fn main() {
     linker_be_nice();
     check_xtensa_linker_available();
     firmware_version();
+    firmware_source();
     // make sure linkall.x is the last linker script (otherwise might cause problems with flip-link)
     println!("cargo:rustc-link-arg=-Tlinkall.x");
 }
 
-/// What OTA compares: the commit count, so CI and USB builds of the same commit
-/// agree and there is nothing to bump by hand.
+/// What OTA orders by: the number of commits on main this build is based on, so
+/// there is nothing to bump by hand and branch commits cannot outrank a release.
 fn firmware_version() {
     println!("cargo:rerun-if-env-changed=FIRMWARE_VERSION");
     println!("cargo:rerun-if-changed=.git/logs/HEAD");
     let version = std::env::var("FIRMWARE_VERSION").unwrap_or_else(|_| {
-        let git = std::process::Command::new("git")
-            .args(["rev-list", "--count", "HEAD"])
-            .output()
-            .expect("set FIRMWARE_VERSION or build from a git clone");
-        assert!(git.status.success(), "git rev-list failed");
-        String::from_utf8_lossy(&git.stdout).trim().to_string()
+        let base = output("git", &["merge-base", "HEAD", "origin/main"]);
+        output("git", &["rev-list", "--count", &base])
     });
     println!("cargo:rustc-env=FIRMWARE_VERSION={version}");
+}
+
+/// What OTA compares to skip a release it already runs, see `mise-tasks/sursa`.
+fn firmware_source() {
+    for path in [
+        ".cargo",
+        "build.rs",
+        "Cargo.lock",
+        "Cargo.toml",
+        "mise.toml",
+        "mise-tasks/sursa",
+        "src",
+    ] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    let source = output("mise-tasks/sursa", &[]);
+    println!("cargo:rustc-env=FIRMWARE_SOURCE={source}");
+}
+
+fn output(program: &str, args: &[&str]) -> String {
+    let run = std::process::Command::new(program)
+        .args(args)
+        .output()
+        .unwrap_or_else(|error| panic!("cannot run {program}, build from a git clone: {error}"));
+    assert!(run.status.success(), "{program} {args:?} failed");
+    String::from_utf8_lossy(&run.stdout).trim().to_string()
 }
 
 #[cfg(unix)]

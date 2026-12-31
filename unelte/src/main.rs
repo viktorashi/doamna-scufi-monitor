@@ -63,6 +63,18 @@ fn main() {
             };
             fs::write(iesire, manifest.sigileaza(&semnare)).expect("cannot write the manifest");
         }
-        _ => panic!("usage: config <version> <out> | manifest <version> <firmware> <out>"),
+        // Same signed format, over the source id instead of the image.
+        ["sursa", versiune, sursa, iesire] => {
+            let manifest = pachet::Manifest {
+                versiune: versiune.parse().expect("numeric version"),
+                marime: 0,
+                amprenta: Sha256::digest(sursa).into(),
+            };
+            fs::write(iesire, manifest.sigileaza(&semnare)).expect("cannot write the source id");
+        }
+        _ => panic!(
+            "usage: config <version> <out> | manifest <version> <firmware> <out> \
+             | sursa <version> <id> <out>"
+        ),
     }
 }

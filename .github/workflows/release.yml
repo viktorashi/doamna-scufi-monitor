@@ -34,6 +34,8 @@ jobs:
         run: |
           printenv SIGNING_KEY | openssl pkey -outform DER | tail -c 32 |
               cargo sigilare manifest "$VERSION" out/firmware.bin out/manifest.bin
+          printenv SIGNING_KEY | openssl pkey -outform DER | tail -c 32 |
+              cargo sigilare sursa "$VERSION" "$(mise-tasks/sursa)" out/sursa.bin
       - name: Carry over the config
         run: gh release download --pattern config.bin --dir out
       - name: Publish

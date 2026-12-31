@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Print the id of the sources that go into the firmware"
+# Only contents count: committed or not, on a branch or squashed into main. A USB
+# build and the release of the same files get the same id.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export GIT_INDEX_FILE="$tmp/index"
+git add -- .cargo build.rs Cargo.lock Cargo.toml mise.toml src
+git write-tree
